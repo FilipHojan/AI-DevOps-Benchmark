@@ -9,7 +9,14 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent
-GROUPS = ("chatgpt", "claude", "copilot", "tryb1", "tryb2", "tryb3")
+STUDIES = {
+    "narzedzia": {"chatgpt": "ChatGPT", "claude": "Claude", "copilot": "Microsoft Copilot"},
+    "openai": {"openai_szybki": "Szybki", "openai_sredni": "Średni", "openai_wysoki": "Wysoki"},
+}
+LABELS = {key: label for study in STUDIES.values() for key, label in study.items()}
+GROUPS = tuple(LABELS)
+OLD_IDS = {"openai_szybki": "tryb1", "openai_sredni": "tryb2", "openai_wysoki": "tryb3"}
+CANONICAL = {old: new for new, old in OLD_IDS.items()}
 CASES = [f"{i}.{j}" for i in range(1, 4) for j in range(1, 4)]
 BUILD = dict(walidacja=20, dzialanie=40, wymagania=30, zmienne=5, komentarze=5)
 AUDIT = dict(wykrycie=45, naprawa=30, trafnosc=15, jakosc=10)
@@ -147,9 +154,33 @@ def inspect(case, raw):
     return ", ".join(results)
 
 
-def run(root, groups):
+def response(root, group, case):
+    paths = [root / "responses" / group / f"{case}.txt"]
+    if group in OLD_IDS:
+        paths.append(root / "responses" / OLD_IDS[group] / f"{case}.txt")
+    values = {p.read_text(encoding="utf-8-sig").strip() for p in paths if p.is_file()}
+    values.discard("")
+    if len(values) > 1:
+        raise ValueError(f"Różne odpowiedzi w {paths[0]} i {paths[1]}. Ustal właściwą wersję.")
+    return next(iter(values), "")
+
+
+def write_csv(path, headers, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream, delimiter=";")
+        writer.writerow(headers)
+        writer.writerows(rows)
+
+
+def metadata(value):
+    value = (value or "").strip()
+    return "'" + value if value.startswith(("=", "+", "-", "@")) else value
+
+
+def run(root, groups=GROUPS):
     review = root / "review.csv"
-    fields = ["grupa", "test", "model", "plan", "data", *BUILD, *AUDIT, "pierwszy_sukces"]
+    fields = ["grupa", "test", "model", "plan", "data", *BUILD, *AUDIT, "pierwszy_sukces", "tryb_ui"]
     if not review.exists():
         with review.open("x", encoding="utf-8-sig", newline="") as f:
             writer = csv.writer(f, delimiter=";")
@@ -158,18 +189,34 @@ def run(root, groups):
                 for case in CASES:
                     writer.writerow([group, case] + [""] * (len(fields) - 2))
     with review.open(encoding="utf-8-sig", newline="") as f:
-        rows = {(r["grupa"], r["test"]): r for r in csv.DictReader(f, delimiter=";")}
+        rows = {}
+        for r in csv.DictReader(f, delimiter=";"):
+            key = (CANONICAL.get(r["grupa"], r["grupa"]), r["test"])
+            if key in rows:
+                raise ValueError(f"Powtórzona ocena w review.csv: {key}")
+            rows[key] = r
     out = root / "results"
     out.mkdir(exist_ok=True)
-    report, totals = [], []
+    report, totals, matrix = [], [], {}
+    models, plans, unknown_model = set(), set(), False
     for group in groups:
         folder = root / "responses" / group
         folder.mkdir(parents=True, exist_ok=True)
         done, scores = 0, []
         for case in CASES:
-            file = folder / (case + ".txt")
-            raw = file.read_text(encoding="utf-8-sig").strip() if file.exists() else ""
-            row = rows[group, case]
+            raw = response(root, group, case)
+            row = rows.get((group, case), {})
+            if raw and not row:
+                raise ValueError(f"Brak wiersza w review.csv: {group}, {case}")
+            if raw and group in STUDIES["openai"]:
+                model = (row.get("model") or "").strip().casefold()
+                plan = (row.get("plan") or "").strip().casefold()
+                if model in ("", "nieujawniony", "nieznany", "?"):
+                    unknown_model = True
+                else:
+                    models.add(model)
+                if plan:
+                    plans.add(plan)
             score = points(case, row) if raw else ""
             if score != "":
                 scores.append(score)
@@ -177,24 +224,46 @@ def run(root, groups):
             diagnostic = inspect(case, raw) if raw else "Brak odpowiedzi"
             match = re.match(r"YAML ([0-6])/6", diagnostic)
             suggested = 5 * int(match[1]) if match else ""
+            matrix[group, case] = score
             report.append([group, case, diagnostic, suggested, score,
                            observations(case, raw) if raw else "",
                            attempts(row) if raw and not case.startswith("3.") else "",
-                           PROMPT_REVISION])
+                           PROMPT_REVISION, LABELS[group],
+                           *(metadata(row.get(k)) for k in ("model", "plan", "data", "tryb_ui"))])
         totals.append([group, done, len(scores), sum(scores) if len(scores) == 9 else ""])
-        print(f"{group}: {done}/9 odpowiedzi, {len(scores)}/9 ocen")
-    for name, headers, data in [
-        ("results", ["grupa", "test", "kontrola_wstepna", "propozycja_wymagania_30",
-                     "punkty_100", "uwagi_do_sprawdzenia", "efektywnosc_5", "wersja_promptow"], report),
-        ("summary", ["grupa", "odpowiedzi", "oceniono", "punkty_900"], totals),
-    ]:
-        with (out / (name + ".csv")).open("w", encoding="utf-8-sig", newline="") as f:
-            writer = csv.writer(f, delimiter=";")
-            writer.writerow(headers)
-            writer.writerows(data)
+        print(f"{LABELS[group]}: {done}/9 odpowiedzi, {len(scores)}/9 ocen")
+    if unknown_model or len(models) > 1 or len(plans) > 1:
+        print("Uwaga: w badaniu II model jest nieznany albo zmienia się model lub plan. "
+              "Porównuj konfiguracje, bez przypisywania różnic wyłącznie trybowi.")
+    headers = ["grupa", "test", "kontrola_wstepna", "propozycja_wymagania_30",
+               "punkty_100", "uwagi_do_sprawdzenia", "efektywnosc_5", "wersja_promptow",
+               "wariant", "model", "plan", "data", "tryb_ui"]
+    summary = ["grupa", "odpowiedzi", "oceniono", "punkty_900"]
+    write_csv(out / "results.csv", headers, report)
+    write_csv(out / "summary.csv", summary, totals)
+    for study, variants in STUDIES.items():
+        selected = [g for g in variants if g in groups]
+        if not selected:
+            continue
+        directory = out / study
+        details = [r for r in report if r[0] in selected]
+        subset = [r for r in totals if r[0] in selected]
+        write_csv(directory / "results.csv", headers, details)
+        write_csv(directory / "summary.csv", summary, subset)
+        table = [[case, *(matrix[g, case] for g in selected)] for case in CASES]
+        table.append(["Suma / 900", *(r[3] for r in subset)])
+        write_csv(directory / "porownanie.csv", ["Test", *(LABELS[g] for g in selected)], table)
+        print(f"{study}: {sum(r[1] for r in subset)}/{len(selected)*len(CASES)} odpowiedzi")
+
+
+def cli(argv=None, root=ROOT):
+    parser = argparse.ArgumentParser(description="Porównanie narzędzi AI i trybów OpenAI")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--all", action="store_true", help="Oba badania (domyślnie)")
+    selection.add_argument("--study", choices=tuple(STUDIES), help="Tylko wybrane badanie")
+    args = parser.parse_args(argv)
+    run(root, tuple(STUDIES[args.study]) if args.study else GROUPS)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--all", action="store_true", help="Dołącz badanie II")
-    run(ROOT, GROUPS if parser.parse_args().all else GROUPS[:3])
+    cli()

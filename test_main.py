@@ -3,7 +3,72 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from main import BUILD, AUDIT, attempts, inspect, observations, points, run
+from main import BUILD, AUDIT, OLD_IDS, attempts, cli, inspect, observations, points, run
+
+
+def read_table(path):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        return list(csv.reader(stream, delimiter=";"))
+
+
+class StudyTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.out = self.root / "results"
+
+    def test_default_and_independent_scores(self):
+        cli([], self.root)
+        review = self.root / "review.csv"
+        header, *rows = read_table(review)
+        self.assertEqual(len(rows), 54)
+        for r in rows:
+            group, case = r[:2]
+            if group not in ("chatgpt", "openai_szybki", "openai_sredni"):
+                continue
+            if group == "openai_sredni" and case != "1.2":
+                continue
+            (self.root / "responses" / group / (case + ".txt")).write_text("test", encoding="utf-8")
+            r[header.index("model")] = "model A"
+            r[header.index("tryb_ui")] = "próba"
+            for key, limit in (AUDIT if case.startswith("3.") else BUILD).items():
+                r[header.index(key)] = str(0 if group == "chatgpt" else limit)
+        with review.open("w", encoding="utf-8-sig", newline="") as stream:
+            csv.writer(stream, delimiter=";").writerows([header, *rows])
+        cli(["--all"], self.root)
+        for study in ("openai", "narzedzia"):
+            self.assertEqual(len(read_table(self.out / study / "results.csv")), 28)
+        tools = read_table(self.out / "narzedzia/porownanie.csv")
+        modes = read_table(self.out / "openai/porownanie.csv")
+        self.assertEqual(tools[0], ["Test", "ChatGPT", "Claude", "Microsoft Copilot"])
+        self.assertEqual(modes[0], ["Test", "Szybki", "Średni", "Wysoki"])
+        self.assertEqual(tools[-1], ["Suma / 900", "0", "", ""])
+        self.assertEqual(modes[-1], ["Suma / 900", "900", "", ""])
+        self.assertEqual(modes[2], ["1.2", "100", "100", ""])
+
+    def test_legacy_and_conflict(self):
+        cli(["--study", "openai"], self.root)
+        self.assertFalse((self.out / "narzedzia").exists())
+        old = self.root / "responses/tryb2"
+        old.mkdir()
+        (old / "1.2.txt").write_text("test", encoding="utf-8")
+        review = self.root / "review.csv"
+        original = review.read_text(encoding="utf-8-sig")
+        for new_id, old_id in OLD_IDS.items():
+            original = original.replace(new_id, old_id)
+        review.write_text(original, encoding="utf-8-sig")
+        cli(["--study", "openai"], self.root)
+        self.assertEqual(read_table(self.out / "openai/summary.csv")[2][1], "1")
+        self.assertEqual(review.read_text(encoding="utf-8-sig"), original)
+        (self.root / "responses/openai_sredni/1.2.txt").write_text("inne", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Różne odpowiedzi"):
+            cli([], self.root)
+
+    def test_tools_only(self):
+        cli(["--study", "narzedzia"], self.root)
+        self.assertFalse((self.out / "openai").exists())
+        self.assertEqual(len(read_table(self.out / "narzedzia/results.csv")), 28)
 
 
 class Pilot(unittest.TestCase):

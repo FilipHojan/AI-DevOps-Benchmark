@@ -8,6 +8,21 @@ Pilotaż porównania asystentów AI w zadaniach DevOps. Wszystkie polecenia zawi
 | Modyfikacja | [2.1](prompts/2.1.txt) | [2.2](prompts/2.2.txt) | [2.3](prompts/2.3.txt) |
 | Ocena kodu | [3.1](prompts/3.1.txt) | [3.2](prompts/3.2.txt) | [3.3](prompts/3.3.txt) |
 
+## Dwa niezależne badania
+
+Oba badania korzystają z tych samych dziewięciu promptów. Każda komórka eksperymentu wymaga osobnego czatu i osobnej odpowiedzi. Nie kopiuj jednej odpowiedzi ChatGPT do kilku grup.
+
+| Badanie | Wariant | Przykładowy plik lokalny dla zadania 1.2 |
+|---|---|---|
+| I. Narzędzia | ChatGPT | `responses/chatgpt/1.2.txt` |
+| I. Narzędzia | Claude | `responses/claude/1.2.txt` |
+| I. Narzędzia | Microsoft Copilot | `responses/copilot/1.2.txt` |
+| II. OpenAI | Szybki | `responses/openai_szybki/1.2.txt` |
+| II. OpenAI | Średni | `responses/openai_sredni/1.2.txt` |
+| II. OpenAI | Wysoki | `responses/openai_wysoki/1.2.txt` |
+
+W badaniu II nazwy Szybki, Średni i Wysoki są etykietami projektu. Przed serią ustal, którym dostępnym ustawieniom odpowiadają. Zapisz dosłowną nazwę ustawienia z interfejsu w `tryb_ui`, faktyczny model i plan. Dla każdej próby zachowaj takie same warunki i zmieniaj tylko badany tryb. Jeśli ustawienia nie da się wybrać, zostaw brak danych. Gdy nie da się potwierdzić wspólnego modelu, opisuj obserwacje jako różnice między konfiguracjami. Program nie wysyła zapytań i nie przełącza ustawień konta.
+
 ## Protokół Basic v1
 
 Kopiuj **cały plik TXT** wraz z kodem wejściowym. Wersja zamrożona do pilotażu: [9 poleceń z 19.12.2026](https://github.com/FilipHojan/AI-DevOps-Benchmark/tree/01c5860450b16e2586bbc4f002927982f7686763/prompts). Odpowiedzi ze starszej wersji trzymaj oddzielnie. Inne poziomy trudności pozostają poza tą serią.
@@ -25,10 +40,20 @@ Python 3.10+ oraz opcjonalnie Bash i ShellCheck w PATH. W katalogu projektu wyko
 ```sh
 python -m pip install -r requirements.txt
 python -m unittest -v
-python main.py --all
+python main.py
 ```
 
-Pierwszy start tworzy katalogi odpowiedzi i lokalny arkusz `review.csv` (separator średnik). Bez opcji `--all` raport obejmuje tylko badanie I. Po dodaniu odpowiedzi ponownie uruchom skrypt. Zobacz `results/results.csv`, następnie uzupełnij rubryki review.csv i ponów analizę. `results/summary.csv` pokazuje sumę dopiero po ocenie dziewięciu zadań. Nie publikuj odpowiedzi, danych logowania ani stanu Terraform.
+Pierwszy start tworzy katalogi odpowiedzi i lokalny arkusz `review.csv` (UTF-8, separator średnik). Domyślnie program analizuje obie serie, po 27 odpowiedzi. Opcja `--all` nadal działa. Po dodaniu odpowiedzi ponownie uruchom skrypt, przejrzyj kontrole wstępne, uzupełnij rubryki review.csv i ponów analizę. Nie publikuj surowych odpowiedzi, danych logowania ani stanu Terraform.
+
+| Zakres | Polecenie | Tabela porównawcza |
+|---|---|---|
+| Tylko badanie I | `python main.py --study narzedzia` | `results/narzedzia/porownanie.csv` |
+| Tylko badanie II | `python main.py --study openai` | `results/openai/porownanie.csv` |
+| Oba badania | `python main.py` | Obie tabele osobno |
+
+W każdym katalogu badania znajdziesz też szczegóły w `results.csv` oraz liczniki i punktację w `summary.csv`. Program aktualizuje tylko wybrane badania. Zbiorcze pliki bezpośrednio w results/ dotyczą ostatniego uruchomienia. Puste komórki oznaczają brak kompletu ocen. Każdy wariant ma osobną sumę do 900 pkt po ocenie 9 zadań. Nie dodawaj wyników z dwóch badań.
+
+**Zgodność ze starszymi danymi.** Skrypt czyta stare katalogi i wiersze grup w review.csv według kolejności ze slajdu 3: tryb1 = Szybki, tryb2 = Średni, tryb3 = Wysoki. Jeżeli przyjęto inną kolejność, ustal ją przed analizą i dostosuj nazwy w obu miejscach. Nie dopisuj drugiego wiersza dla tego samego testu i grupy. Jeśli poprzedni arkusz nie zawiera kolumny `tryb_ui`, można dopisać ją na końcu. Program pozostawia istniejący arkusz bez zmian.
 
 ## Zakres automatyzacji
 
