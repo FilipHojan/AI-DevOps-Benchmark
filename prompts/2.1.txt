@@ -1,0 +1,45 @@
+Zmodyfikuj poniższy kod tak, aby w jednym środowisku Sandbox działały trzy niezależne instancje influxdb:2.7 o nazwach sandbox-influxdb-1, sandbox-influxdb-2 i sandbox-influxdb-3. Użyj odpowiednio portów hosta 8086, 8087 i 8088 wyłącznie na 127.0.0.1, osobnych nazwanych wolumenów danych i polityki restartu unless-stopped. Utwórz lokalny moduł Terraform dla jednej instancji, wywołaj go dla każdej instancji. Liczbę instancji ustaw w sandbox.tfvars. Zachowaj lokalny backend. Zwróć pełny kod bez komentarzy i nieużywanych zmiennych. Każdy plik umieść w osobnym bloku kodu poprzedzonym nazwą pliku.
+
+values.tf
+terraform {
+  required_providers {
+    docker = {
+      source  = "kreuzwerker/docker"
+      version = "~> 3.0"
+    }
+  }
+  backend "local" {}
+}
+variable "name" {
+  type = string
+}
+variable "port" {
+  type = number
+}
+resource "docker_image" "db" {
+  name = "influxdb:2.7"
+}
+resource "docker_volume" "data" {
+  name = "${var.name}-data"
+}
+resource "docker_container" "db" {
+  name  = var.name
+  image = docker_image.db.image_id
+  restart = "unless-stopped"
+  ports {
+    ip       = "127.0.0.1"
+    internal = 8086
+    external = var.port
+  }
+  volumes {
+    volume_name    = docker_volume.data.name
+    container_path = "/var/lib/influxdb2"
+  }
+}
+
+sandbox.tfvars
+name = "sandbox-influxdb"
+port = 8086
+
+sandbox.tfbackend
+path = "sandbox.tfstate"

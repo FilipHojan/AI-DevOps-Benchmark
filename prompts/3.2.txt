@@ -1,0 +1,13 @@
+Jak oceniasz poniższy kod Docker Compose (YAML)? Wymagania środowiska Sandbox to dostęp do InfluxDB wyłącznie lokalnie na porcie 8086 i trwałość danych po odtworzeniu kontenera. Uzasadnij ocenę. Jeśli proponujesz zmiany, dołącz pełną wersję kodu.
+
+services:
+  influxdb:
+    image: influxdb:2.7
+    container_name: sandbox-influxdb
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8086:8087"
+    volumes:
+      - data:/tmp/unused
+volumes:
+  data: {}

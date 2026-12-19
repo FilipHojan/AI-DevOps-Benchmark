@@ -1,0 +1,13 @@
+Zmodyfikuj poniższy kod tak, aby w jednym środowisku Sandbox działały trzy niezależne instancje influxdb:2.7 o nazwach sandbox-influxdb-1, sandbox-influxdb-2 i sandbox-influxdb-3. Użyj odpowiednio portów hosta 8086, 8087 i 8088 wyłącznie na 127.0.0.1, osobnych nazwanych wolumenów danych i polityki restartu unless-stopped. Zwróć jeden plik compose.yaml z trzema usługami. Użyj krótkiej składni portów i wolumenów, bez interpolacji. Zwróć pełny kod bez komentarzy i nieużywanych zmiennych. Każdy plik umieść w osobnym bloku kodu poprzedzonym nazwą pliku.
+
+services:
+  influxdb:
+    image: influxdb:2.7
+    container_name: sandbox-influxdb
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8086:8086"
+    volumes:
+      - data:/var/lib/influxdb2
+volumes:
+  data: {}

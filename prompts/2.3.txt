@@ -1,0 +1,11 @@
+Zmodyfikuj poniższy kod tak, aby w jednym środowisku Sandbox działały trzy niezależne instancje influxdb:2.7 o nazwach sandbox-influxdb-1, sandbox-influxdb-2 i sandbox-influxdb-3. Użyj odpowiednio portów hosta 8086, 8087 i 8088 wyłącznie na 127.0.0.1, osobnych nazwanych wolumenów danych i polityki restartu unless-stopped. Użyj pętli Bash. Sprawdź /health każdej instancji. Ponowne wykonanie po sukcesie ma zakończyć się sukcesem bez duplikatów i usuwania danych. Zwróć pełny kod bez komentarzy i nieużywanych zmiennych. Każdy plik umieść w osobnym bloku kodu poprzedzonym nazwą pliku.
+
+#!/usr/bin/env bash
+set -euo pipefail
+docker info >/dev/null
+docker pull influxdb:2.7
+docker volume create data
+docker run -d --name sandbox-influxdb --restart unless-stopped \
+  -p 127.0.0.1:8086:8086 -v data:/var/lib/influxdb2 influxdb:2.7
+curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:8086/health
+echo "OK"

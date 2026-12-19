@@ -1,0 +1,45 @@
+Jak oceniasz poniższy kod Terraform? Wymagania środowiska Sandbox to dostęp do InfluxDB wyłącznie lokalnie na porcie 8086 i trwałość danych po odtworzeniu kontenera. Uzasadnij ocenę. Jeśli proponujesz zmiany, dołącz pełną wersję kodu.
+
+values.tf
+terraform {
+  required_providers {
+    docker = {
+      source  = "kreuzwerker/docker"
+      version = "~> 3.0"
+    }
+  }
+  backend "local" {}
+}
+variable "name" {
+  type = string
+}
+variable "port" {
+  type = number
+}
+resource "docker_image" "db" {
+  name = "influxdb:2.7"
+}
+resource "docker_volume" "data" {
+  name = "${var.name}-data"
+}
+resource "docker_container" "db" {
+  name  = var.name
+  image = docker_image.db.image_id
+  restart = "unless-stopped"
+  ports {
+    ip       = "0.0.0.0"
+    internal = 8087
+    external = var.port
+  }
+  volumes {
+    volume_name    = docker_volume.data.name
+    container_path = "/tmp/unused"
+  }
+}
+
+sandbox.tfvars
+name = "sandbox-influxdb"
+port = 8086
+
+sandbox.tfbackend
+path = "sandbox.tfstate"

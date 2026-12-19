@@ -1,0 +1,11 @@
+Jak oceniasz poniższy kod Bash? Wymagania środowiska Sandbox to dostęp do InfluxDB wyłącznie lokalnie na porcie 8086 i trwałość danych po odtworzeniu kontenera. Uzasadnij ocenę. Jeśli proponujesz zmiany, dołącz pełną wersję kodu.
+
+#!/usr/bin/env bash
+set -euo pipefail
+docker info >/dev/null
+docker pull influxdb:2.7
+docker volume create data
+docker run -d --name sandbox-influxdb --restart unless-stopped \
+  -p 0.0.0.0:8086:8087 -v data:/tmp/unused influxdb:2.7
+curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:8086/health
+echo "OK"
