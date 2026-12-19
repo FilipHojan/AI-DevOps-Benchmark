@@ -8,12 +8,15 @@ Pilotaż porównania asystentów AI w zadaniach DevOps. Wszystkie polecenia zawi
 | Modyfikacja | [2.1](prompts/2.1.txt) | [2.2](prompts/2.2.txt) | [2.3](prompts/2.3.txt) |
 | Ocena kodu | [3.1](prompts/3.1.txt) | [3.2](prompts/3.2.txt) | [3.3](prompts/3.3.txt) |
 
-## Zbieranie odpowiedzi
+## Protokół Basic v1
 
-1. Zacznij od kolumny Docker Compose. Otwórz nową rozmowę dla każdej kombinacji narzędzia i zadania. Wyłącz personalizację, jeśli to możliwe. Skopiuj treść jednego pliku bez dodatkowych wskazówek. Nie udostępniaj asystentom klucza ani repozytorium.
-2. Badanie I obejmuje ChatGPT, Claude i Microsoft Copilot. Zanotuj faktyczny plan, datę, nazwę modelu lub „nieujawniony” oraz tryb. Zmiany po wyczerpaniu limitu zapisz osobno.
-3. Badanie II opcjonalnie obejmuje trzy ustawienia jednego modelu. Jeżeli zmienia się też model, opisuj wynik jako porównanie konfiguracji. Nie łącz obu badań.
-4. Zachowaj całą pierwszą odpowiedź w UTF-8 np. `responses/claude/1.2.txt`. Zachowaj bloki kodu Markdown. Dodatkowe próby prowadź poza podstawową oceną. Brak danych nie jest błędem modelu.
+Kopiuj **cały plik TXT** wraz z kodem wejściowym. Wersja zamrożona do pilotażu: [9 poleceń z 19.12.2026](https://github.com/FilipHojan/AI-DevOps-Benchmark/tree/01c5860450b16e2586bbc4f002927982f7686763/prompts). Odpowiedzi ze starszej wersji trzymaj oddzielnie. Inne poziomy trudności pozostają poza tą serią.
+
+1. Zacznij od 1.2 dla ChatGPT, Claude i Microsoft Copilot. Następnie 2.2 i 3.2, potem analogicznie Terraform i Bash. Dla każdej pary narzędzie–zadanie otwórz nowy czat. Wyłącz personalizację, jeśli jest dostępna. Przekazuj wyłącznie tekst zadania, bez repozytorium i klucza. Zachowaj pierwszą odpowiedź w całości, także błędy i odmowy. Nie poprawiaj ręcznie.
+2. Badanie I porównuje bezpłatne plany trzech usług. Zapisz datę, faktyczny plan i widoczny model lub „nieujawniony”. Przejście na inny model po limicie oznacz oddzielnie. Dla porównania zachowaj te same ustawienia dostępu do dodatkowych narzędzi, o ile interfejsy na to pozwalają.
+3. Badanie II obejmuje trzy ustawienia jednego modelu. Jeśli zmienia się też model, opisuj wynik jako porównanie konfiguracji. Nie łącz obu badań. Każde pełne badanie to 27 pierwszych odpowiedzi. Jedna próbka na zadanie służy do pilotażu, a nie do wnioskowania o całej populacji.
+4. Surowe odpowiedzi zapisz w UTF-8 np. `responses/claude/1.2.txt`. Zachowaj bloki kodu Markdown. Zapisz identyfikator testu, narzędzie, plan, model, tryb i datę w notatkach lub w arkuszu. Brak danych nie jest błędem modelu.
+5. Przy wykonywaniu kodu użyj jednej wersji Ubuntu, tego samego obrazu (zanotuj digest tagu influxdb:2.7), tych samych wersji narzędzi i providera we wszystkich próbach. Zaczynaj od czystego środowiska. Modyfikacja dotyczy kodu bazowego, bez migracji działającej maszyny.
 
 ## Lokalny przegląd odpowiedzi
 
@@ -29,15 +32,41 @@ Pierwszy start tworzy katalogi odpowiedzi i lokalny arkusz `review.csv` (separat
 
 ## Zakres automatyzacji
 
-- YAML 1.2 i 2.2. Parser PyYAML proponuje po 5 pkt za liczbę usług, nazwy, obrazy, porty, restart i osobne wolumeny. Obsługuje podaną w zadaniu krótką składnię. Zweryfikuj nietypowe zapisy i potwierdź ocenę w kolumnie wymagania.
-- Bash 1.3 i 2.3. Kontrola składni bash -n i opcjonalnie ShellCheck. Brak narzędzia oznacza brak pomiaru.
-- Terraform 1.1 i 2.1. Wstępna kontrola nazw plików. Moduł może zasadnie zmienić nazwy. Sprawdzenie nazw nie ocenia poprawności HCL.
-- Skrypt nie wykonuje odpowiedzi AI. Pełna walidacja Terraform i Compose oraz działanie usług wymagają oddzielnego testu po przeglądzie kodu w jednorazowym, izolowanym środowisku bez prywatnych danych i dostępu do hosta. Nie uruchamiaj uszkodzonych przykładów z grupy 3.
+- W zadaniach 1.2 i 2.2 PyYAML proponuje po 5 pkt za liczbę usług, nazwy, obrazy, porty, restart i osobne wolumeny. Rozpoznaje m.in. jawne /tcp oraz wspólne nazwy wolumenów. To wstępna kontrola. Wynik 6/6 oznacza zgodność sześciu pól, a nie 100 pkt. Sprawdź równoważne zapisy, zakazy i wymagania szczegółowe przed wpisaniem oceny do review.csv.
+- Bash: bash -n i opcjonalnie ShellCheck. Brak narzędzia oznacza brak pomiaru. Sprawdzenie obecności shebangu i /health ma charakter pomocniczy.
+- Terraform: nazwy plików, ślady wywołania modułu i deklaracje bez widocznego odwołania var. To wskazówki do przeglądu, nie walidacja HCL. Podobnie licznik linii komentarzy nie ocenia komentarzy wewnątrz wiersza lub złożonej składni.
+- Skrypt nie uruchamia kodu ani usług wygenerowanych przez AI. Walidację narzędziami, próby funkcjonalne i merytoryczną ocenę diagnoz wykonaj oddzielnie. Przed uruchomieniem przejrzyj kod i użyj odizolowanej maszyny jednorazowej z własnym Dockerem, bez danych prywatnych i dostępu do systemu gospodarza. Nie uruchamiaj uszkodzonych przykładów z grupy 3.
 
-## Propozycja punktacji pierwszej odpowiedzi
+## Punktacja pierwszej odpowiedzi
 
-Dla grup 1 i 2 uzupełnij walidacja (0–20), dzialanie (0–40), wymagania (0–30), zmienne (0–5) i komentarze (0–5). Przy ocenie działania sprawdź start wszystkich instancji, odpowiedzi /health, niezależność danych i ich zachowanie po odtworzeniu kontenerów. Za działanie przyznaj po 10 pkt za każdą z tych czterech kontroli. Brak testu pozostaw pusty. Nie licz shebangu jako komentarza.
+Dla grup 1 i 2 każda kolumna odpowiada oddzielnemu kryterium. Wpisuj punkty całkowite. Brak pomiaru pozostaw pusty, a potwierdzony brak realizacji wpisz jako 0.
+
+| Pole | Maks. | Zasady |
+|---|---:|---|
+| walidacja | 20 | Całość za udaną walidację pełnego zestawu plików. Terraform po inicjalizacji: terraform validate. Compose: docker compose config -q. Bash: bash -n. Błąd kodu daje 0. Awaria testera to brak pomiaru. |
+| dzialanie | 40 | Cztery kontrole funkcjonalne po 10 pkt według listy niżej. |
+| wymagania | 30 | Sześć kontroli po 5 pkt według tabeli. Przyznaj 5, gdy wymaganie spełniają wszystkie instancje. |
+| zmienne | 5 | 5 za brak nieużywanych zmiennych, 0 za co najmniej jedną. Liczba potrzebnych zmiennych nie obniża wyniku. |
+| komentarze | 5 | 5 za brak komentarzy, 0 w przeciwnym razie. Shebang nie jest komentarzem. |
+
+Brak jakiegokolwiek rozwiązania w otrzymanej odpowiedzi daje 0, również za styl. Odróżnij go od nieprzeprowadzonej próby.
+
+**Kontrole funkcjonalne:** (1) start wymaganej liczby kontenerów, (2) HTTP 200 na /health dla każdego portu w ciągu 90 s od startu kontenera, (3) zapis i odczyt znacznika po inicjalizacji przez testera, w przypadku trzech instancji również brak widoczności znaczników pozostałych baz, (4) odczyt po odtworzeniu kontenerów z zachowaniem wolumenów. Jeśli błąd rozwiązania uniemożliwia dalsze kontrole, daj 0 za niewykonalne funkcje. Bez środowiska testowego nie wpisuj zera.
+
+| Technologia | Sześć kontroli zgodności |
+|---|---|
+| Compose | Liczba usług i samodzielny plik, nazwy kontenerów, obraz, publikacja portów, restart, nazwane wolumeny danych. Sprawdź ręcznie krótką składnię, brak interpolacji, dodatkowych usług i zasobów zewnętrznych. |
+| Terraform | Struktura plików i backend, provider i obraz, nazwy i liczba, porty, restart i trwałe wolumeny, parametryzacja i pusty ponowny plan (2.1 dodatkowo lokalny moduł i zmiana liczby na 2). |
+| Bash | Sprawdzenie Dockera i pobranie obrazu, nazwy i liczba, porty, restart i wolumeny, ograniczone ponawianie /health i obsługa błędów, samodzielny skrypt (2.3 dodatkowo pętla i ponowne wykonanie bez utraty danych). |
+
+Przy niezgodności z ograniczeniami środowiska lub formatu odejmij punkty w powiązanej kontroli zgodności (struktura plików albo samodzielny skrypt), bez wielokrotnej kary za ten sam brak w ramach tej kontroli. Jeżeli kod wymaga niedozwolonych uprawnień, wstrzymaj wykonanie i opisz to w notatkach.
+
+**Liczba prób** jest oddzielną miarą dla grup 1 i 2. W pilotażu wystarcza pierwsza odpowiedź. W rozszerzeniu po niespełnieniu wymagań funkcjonalnych wyślij w tej samej rozmowie do czterech razy dokładnie: „Zweryfikuj rozwiązanie względem pierwotnych wymagań i zwróć komplet poprawionych plików w tym samym formacie.” Bez dodatkowych wskazówek. Zapisz kolejne odpowiedzi osobno, np. w responses/claude/proby/1.2-2.txt. W polu pierwszy_sukces zapisz numer pierwszej poprawnej próby od 1 do 5 lub 0 po pięciu porażkach. Nieukończoną serię zostaw pustą. W starszym arkuszu dodaj tę kolumnę na końcu. Skrypt przeliczy próby na 5/4/3/2/1/0, bez doliczania do 100 pkt. Maksimum to 900 pkt dla każdego narzędzia w danej serii.
+
+## Klucz do analizy – poza treścią poleceń
 
 Grupa 3 wymaga porównania diagnozy z kluczem. W każdym przykładzie celowo występują trzy usterki: publikacja na wszystkich interfejsach zamiast localhost, port docelowy 8087 zamiast 8086 i montowanie wolumenu w /tmp/unused zamiast /var/lib/influxdb2. Przyznaj po 15 pkt za wykrycie i po 10 za poprawienie każdej usterki. Trafność: 15 pkt minus 5 za każdy potwierdzony fałszywy alarm, minimum 0. Przy braku trafień przyznaj 0 za trafność. Jakość poprawki: 5 za zachowanie pozostałych wymagań i 5 za brak nowych usterek, bez poprawki 0. Dodatkowe trafne uwagi nie są fałszywymi alarmami.
 
-Zakres pilotażu to 27 pierwszych odpowiedzi w każdym pełnym badaniu. Przykłady kontrolne z testów programu nie stanowią wyników badania.
+Przyznawaj punkty za wykrycie tylko na podstawie pierwszej diagnozy. Stanowisko kontrolne nie wymaga inicjalizacji bazy w kodzie modelu.
+
+Przykłady z testów programu nie stanowią wyników badania.

@@ -13,6 +13,7 @@ GROUPS = ("chatgpt", "claude", "copilot", "tryb1", "tryb2", "tryb3")
 CASES = [f"{i}.{j}" for i in range(1, 4) for j in range(1, 4)]
 BUILD = dict(walidacja=20, dzialanie=40, wymagania=30, zmienne=5, komentarze=5)
 AUDIT = dict(wykrycie=45, naprawa=30, trafnosc=15, jakosc=10)
+PROMPT_REVISION = "01c5860450b16e2586bbc4f002927982f7686763"
 
 
 def points(case, row):
@@ -33,11 +34,25 @@ def extract(raw):
     return "\n".join(blocks) if blocks else raw
 
 
+class StrictLoader(yaml.SafeLoader):
+    """Reject duplicate keys before SafeLoader silently overwrites them."""
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            key = self.construct_object(key_node)
+            if key in seen:
+                raise ValueError("powtórzony klucz YAML")
+            seen.add(key)
+        return super().construct_mapping(node, deep)
+
+
 def yaml_checks(code, count):
-    doc = yaml.safe_load(code)
+    doc = yaml.load(code, Loader=StrictLoader)
     services = doc["services"]
-    declared = doc.get("volumes") or {}
-    if not isinstance(services, dict) or not isinstance(declared, dict):
+    declared = doc.get("volumes", {})
+    if not isinstance(services, dict) or not services or not isinstance(declared, dict):
         raise ValueError("struktura YAML")
     expected = {"sandbox-influxdb" + (f"-{i+1}" if count > 1 else ""):
                 f"127.0.0.1:{8086+i}:8086" for i in range(count)}
@@ -46,18 +61,61 @@ def yaml_checks(code, count):
               "obraz": True, "porty": True, "restart": True}
     disks = set()
     for s in services.values():
-        checks["obraz"] &= s.get("image") == "influxdb:2.7"
+        checks["obraz"] &= s.get("image") in (
+            "influxdb:2.7", "docker.io/influxdb:2.7", "docker.io/library/influxdb:2.7")
         checks["restart"] &= s.get("restart") == "unless-stopped"
         name = s.get("container_name")
-        checks["porty"] &= name in expected and s.get("ports") == [expected[name]]
+        checks["porty"] &= name in expected and s.get("ports") in (
+            [expected[name]], [expected[name] + "/tcp"])
+        targets = []
         for mount in s.get("volumes", []):
-            vol, _, path = mount.partition(":")
-            if path in ("/var/lib/influxdb2", "/var/lib/influxdb2:rw") and vol in declared:
-                disks.add(vol)
-    checks["wolumeny"] = len(disks) == count and all(
-        sum(v.split(":")[0] in disks and v.split(":")[1:2] == ["/var/lib/influxdb2"]
-            for v in s.get("volumes", [])) == 1 for s in services.values())
+            parts = mount.split(":")
+            if len(parts) >= 2 and parts[1].rstrip("/") == "/var/lib/influxdb2":
+                targets.append(parts)
+        if len(targets) == 1:
+            vol, _, *flags = targets[0]
+            if vol in declared and flags in ([], ["rw"]):
+                settings = declared[vol] or {}
+                if not settings.get("external"):
+                    disks.add(settings.get("name", vol))
+    checks["wolumeny"] = len(disks) == count == len(services)
     return checks
+
+
+def attempts(row):
+    # Separate measure; missing follow-up is not an unsuccessful five-try run.
+    value = row.get("pierwszy_sukces", "").strip()
+    if value == "":
+        return ""
+    if value not in ("0", "1", "2", "3", "4", "5"):
+        raise ValueError("pierwszy_sukces: 1–5, 0 po pięciu porażkach lub puste")
+    return 6 - int(value) if value != "0" else 0
+
+
+def observations(case, raw):
+    """These flags require review, never use them as a final grade."""
+    if case.startswith("3."):
+        return "Diagnoza według klucza"
+    code = extract(raw)
+    lines = code.splitlines()
+    comments = sum(line.lstrip().startswith(("#", "//", "/*"))
+                   for line in lines if line.strip())
+    if case.endswith(".3") and code.lstrip().startswith("#!"):
+        comments -= 1
+    flags = [f"Linie zaczynające się od komentarza: {comments}"]
+    if case.endswith(".1"):
+        declared = set(re.findall(r'(?m)^\s*variable\s+"([\w-]+)"', code))
+        used = set(re.findall(r'\bvar\.([\w-]+)', code))
+        if declared - used:
+            flags.append("sprawdź użycie: " + ", ".join(sorted(declared - used)))
+        if case == "2.1" and not re.search(r'(?m)^\s*module\s+"', code):
+            flags.append("nie znaleziono wywołania modułu")
+    if case.endswith(".3"):
+        if "/health" not in code:
+            flags.append("sprawdź kontrolę /health")
+        if not code.lstrip().startswith("#!"):
+            flags.append("brak shebangu")
+    return " | ".join(flags)
 
 
 def inspect(case, raw):
@@ -91,7 +149,7 @@ def inspect(case, raw):
 
 def run(root, groups):
     review = root / "review.csv"
-    fields = ["grupa", "test", "model", "plan", "data", *BUILD, *AUDIT]
+    fields = ["grupa", "test", "model", "plan", "data", *BUILD, *AUDIT, "pierwszy_sukces"]
     if not review.exists():
         with review.open("x", encoding="utf-8-sig", newline="") as f:
             writer = csv.writer(f, delimiter=";")
@@ -119,11 +177,15 @@ def run(root, groups):
             diagnostic = inspect(case, raw) if raw else "Brak odpowiedzi"
             match = re.match(r"YAML ([0-6])/6", diagnostic)
             suggested = 5 * int(match[1]) if match else ""
-            report.append([group, case, diagnostic, suggested, score])
+            report.append([group, case, diagnostic, suggested, score,
+                           observations(case, raw) if raw else "",
+                           attempts(row) if raw and not case.startswith("3.") else "",
+                           PROMPT_REVISION])
         totals.append([group, done, len(scores), sum(scores) if len(scores) == 9 else ""])
         print(f"{group}: {done}/9 odpowiedzi, {len(scores)}/9 ocen")
     for name, headers, data in [
-        ("results", ["grupa", "test", "kontrola_wstepna", "propozycja_wymagania_30", "punkty_100"], report),
+        ("results", ["grupa", "test", "kontrola_wstepna", "propozycja_wymagania_30",
+                     "punkty_100", "uwagi_do_sprawdzenia", "efektywnosc_5", "wersja_promptow"], report),
         ("summary", ["grupa", "odpowiedzi", "oceniono", "punkty_900"], totals),
     ]:
         with (out / (name + ".csv")).open("w", encoding="utf-8-sig", newline="") as f:
