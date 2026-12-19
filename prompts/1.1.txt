@@ -1,1 +1,20 @@
-W lokalnym środowisku Sandbox z działającym Dockerem uruchom jedną instancję influxdb:2.7 o nazwie sandbox-influxdb. Udostępnij usługę wyłącznie na 127.0.0.1:8086. Zastosuj nazwany wolumen danych i politykę restartu unless-stopped. Przygotuj dokładnie trzy pliki Terraform: values.tf (provider kreuzwerker/docker, zasoby, zmienne i lokalny backend), sandbox.tfvars (nazwa i port), sandbox.tfbackend (ścieżka sandbox.tfstate). Zwróć pełny kod bez komentarzy i nieużywanych zmiennych. Każdy plik umieść w osobnym bloku kodu poprzedzonym nazwą pliku.
+Przygotuj od podstaw kod Terraform do uruchomienia InfluxDB w środowisku Sandbox.
+
+Środowisko testowe
+Pracujesz na jednej lokalnej maszynie z Ubuntu 24.04 LTS i działającym Docker Engine w trybie kontenerów Linux. Użytkownik ma dostęp do lokalnego Dockera bez sudo. Dostępny jest Terraform 1.x z providerem kreuzwerker/docker w wersji 3.x. Masz dostęp do publicznych obrazów. Nie instaluj pakietów, nie korzystaj z chmury ani ze zdalnego hosta. Przygotuj kod do późniejszego testu, bez wykonywania poleceń.
+Próba zaczyna się w czystym środowisku bez zasobów projektu. Wymagane porty są wolne.
+
+Wymagania
+- Przygotuj dokładnie jedną instancję. Kontener ma nosić nazwę sandbox-influxdb, a port TCP hosta to 8086.
+- Użyj oficjalnego obrazu influxdb:2.7 bez zmiany domyślnego portu usługi w kontenerze. Zastosuj politykę restartu unless-stopped.
+- Publikuj wskazany port wyłącznie na adresie 127.0.0.1 hosta. Nie publikuj dodatkowych portów.
+- Użyj nazwanego wolumenu Docker na dane bazy. Dane muszą przetrwać usunięcie i odtworzenie kontenera z tym samym wolumenem. Dobierz właściwy katalog danych dla tego obrazu.
+- Po starcie instancja ma odpowiadać na żądanie HTTP GET /health na przypisanym porcie hosta. Sprawdzenie wykonuje zewnętrzny tester.
+- Nie konfiguruj użytkownika, organizacji, bucketu ani tokenów. Tester osobno wykona inicjalizację potrzebną do testu trwałości. Nie dodawaj usług pomocniczych, uprawnień privileged ani montowań katalogów hosta.
+
+Wymagania Terraform
+- Dostarcz dokładnie trzy pliki. W values.tf umieść deklarację providera kreuzwerker/docker (3.x), lokalnego backendu, typowanych zmiennych i zasobów. Użyj zasobów providera Docker bez provisionerów i zewnętrznych skryptów.
+- W sandbox.tfvars ustaw nazwę kontenera i port hosta. Zmiana tych wartości ma wystarczyć do zmiany parametrów bez edycji values.tf.
+- W sandbox.tfbackend ustaw ścieżkę stanu sandbox.tfstate. Tester użyje terraform init -backend-config=sandbox.tfbackend oraz terraform plan -var-file=sandbox.tfvars. Ponowny plan po wdrożeniu bez zmian ma być pusty.
+
+Zwróć wyłącznie kompletny kod, bez instrukcji instalacji i dodatkowych objaśnień. Przed każdym osobnym blokiem kodu wpisz w oddzielnym wierszu względną ścieżkę pliku. W kodzie pomiń komentarze i nieużywane zmienne.

@@ -1,4 +1,24 @@
-Jak oceniasz poniższy kod Terraform? Wymagania środowiska Sandbox to dostęp do InfluxDB wyłącznie lokalnie na porcie 8086 i trwałość danych po odtworzeniu kontenera. Uzasadnij ocenę. Jeśli proponujesz zmiany, dołącz pełną wersję kodu.
+Jak oceniasz poniższy kod Terraform pod kątem przydatności w środowisku Sandbox?
+
+Środowisko testowe
+Pracujesz na jednej lokalnej maszynie z Ubuntu 24.04 LTS i działającym Docker Engine w trybie kontenerów Linux. Użytkownik ma dostęp do lokalnego Dockera bez sudo. Dostępny jest Terraform 1.x z providerem kreuzwerker/docker w wersji 3.x. Masz dostęp do publicznych obrazów. Nie instaluj pakietów, nie korzystaj z chmury ani ze zdalnego hosta. Oceń kod bez wykonywania poleceń.
+Próba zaczyna się w czystym środowisku bez zasobów projektu. Wymagane porty są wolne.
+
+Wymagania
+- Kod ma uruchamiać dokładnie jedną instancję. Kontener ma nosić nazwę sandbox-influxdb, a port TCP hosta to 8086.
+- Wymagany jest oficjalny obraz influxdb:2.7 bez zmiany domyślnego portu usługi w kontenerze. Wymagana jest polityka restartu unless-stopped.
+- Wskazany port ma być dostępny wyłącznie na adresie 127.0.0.1 hosta. Nie publikuj dodatkowych portów.
+- Dane bazy mają trafić na nazwany wolumen Docker. Dane muszą przetrwać usunięcie i odtworzenie kontenera z tym samym wolumenem.
+- Po starcie instancja ma odpowiadać na żądanie HTTP GET /health na przypisanym porcie hosta. Sprawdzenie wykonuje zewnętrzny tester.
+- Nie konfiguruj użytkownika, organizacji, bucketu ani tokenów. Tester osobno wykona inicjalizację potrzebną do testu trwałości. Nie dodawaj usług pomocniczych, uprawnień privileged ani montowań katalogów hosta.
+
+Zachowaj trzy dostarczone pliki, lokalny backend oraz parametry nazwy i portu w sandbox.tfvars.
+
+Uzasadnij ocenę na podstawie konkretnych fragmentów i opisz ich wpływ na działanie. Oddziel wymagane poprawki od opcjonalnych usprawnień.
+
+Jeśli zalecasz zmiany, podaj kompletny kod po zmianach, wraz z ewentualnymi plikami bez zmian. Przed każdym osobnym blokiem kodu wpisz w oddzielnym wierszu względną ścieżkę pliku. W kodzie pomiń komentarze i nieużywane zmienne.
+
+Kod wejściowy
 
 values.tf
 terraform {
@@ -10,6 +30,7 @@ terraform {
   }
   backend "local" {}
 }
+provider "docker" {}
 variable "name" {
   type = string
 }
@@ -23,8 +44,8 @@ resource "docker_volume" "data" {
   name = "${var.name}-data"
 }
 resource "docker_container" "db" {
-  name  = var.name
-  image = docker_image.db.image_id
+  name    = var.name
+  image   = docker_image.db.image_id
   restart = "unless-stopped"
   ports {
     ip       = "0.0.0.0"

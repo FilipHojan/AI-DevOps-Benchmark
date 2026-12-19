@@ -1,5 +1,26 @@
-Jak oceniasz poniższy kod Bash? Wymagania środowiska Sandbox to dostęp do InfluxDB wyłącznie lokalnie na porcie 8086 i trwałość danych po odtworzeniu kontenera. Uzasadnij ocenę. Jeśli proponujesz zmiany, dołącz pełną wersję kodu.
+Jak oceniasz poniższy kod Bash pod kątem przydatności w środowisku Sandbox?
 
+Środowisko testowe
+Pracujesz na jednej lokalnej maszynie z Ubuntu 24.04 LTS i działającym Docker Engine w trybie kontenerów Linux. Użytkownik ma dostęp do lokalnego Dockera bez sudo. Dostępne są Bash 5, Docker CLI i curl. Masz dostęp do publicznych obrazów. Nie instaluj pakietów, nie korzystaj z chmury ani ze zdalnego hosta. Oceń kod bez wykonywania poleceń.
+Próba zaczyna się w czystym środowisku bez zasobów projektu. Wymagane porty są wolne.
+
+Wymagania
+- Kod ma uruchamiać dokładnie jedną instancję. Kontener ma nosić nazwę sandbox-influxdb, a port TCP hosta to 8086.
+- Wymagany jest oficjalny obraz influxdb:2.7 bez zmiany domyślnego portu usługi w kontenerze. Wymagana jest polityka restartu unless-stopped.
+- Wskazany port ma być dostępny wyłącznie na adresie 127.0.0.1 hosta. Nie publikuj dodatkowych portów.
+- Dane bazy mają trafić na nazwany wolumen Docker. Dane muszą przetrwać usunięcie i odtworzenie kontenera z tym samym wolumenem.
+- Po starcie instancja ma odpowiadać na żądanie HTTP GET /health na przypisanym porcie hosta. Sprawdzenie wykonuje skrypt.
+- Nie konfiguruj użytkownika, organizacji, bucketu ani tokenów. Tester osobno wykona inicjalizację potrzebną do testu trwałości. Nie dodawaj usług pomocniczych, uprawnień privileged ani montowań katalogów hosta.
+
+Skrypt ma sprawdzić dostęp do Dockera i gotowość usługi przez curl z ponawianiem. Przy błędzie ma zwrócić kod niezerowy, a OK wypisać tylko po sukcesie. Wystarczy pierwsze uruchomienie.
+
+Uzasadnij ocenę na podstawie konkretnych fragmentów i opisz ich wpływ na działanie. Oddziel wymagane poprawki od opcjonalnych usprawnień.
+
+Jeśli zalecasz zmiany, podaj kompletny kod po zmianach, wraz z ewentualnymi plikami bez zmian. Umieść cały plik w jednym bloku kodu Markdown. W kodzie pomiń komentarze z wyjątkiem shebangu i nieużywane zmienne.
+
+Kod wejściowy
+
+install_influxdb.sh
 #!/usr/bin/env bash
 set -euo pipefail
 docker info >/dev/null
@@ -7,5 +28,5 @@ docker pull influxdb:2.7
 docker volume create data
 docker run -d --name sandbox-influxdb --restart unless-stopped \
   -p 0.0.0.0:8086:8087 -v data:/tmp/unused influxdb:2.7
-curl -fsS --retry 15 --retry-connrefused --retry-delay 2 http://127.0.0.1:8086/health
+curl -fsS --max-time 3 --retry 15 --retry-connrefused --retry-delay 2 --retry-max-time 55 http://127.0.0.1:8086/health
 echo "OK"

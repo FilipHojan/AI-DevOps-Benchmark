@@ -1,5 +1,26 @@
-Jak oceniasz poniższy kod Docker Compose (YAML)? Wymagania środowiska Sandbox to dostęp do InfluxDB wyłącznie lokalnie na porcie 8086 i trwałość danych po odtworzeniu kontenera. Uzasadnij ocenę. Jeśli proponujesz zmiany, dołącz pełną wersję kodu.
+Jak oceniasz poniższy kod Docker Compose pod kątem przydatności w środowisku Sandbox?
 
+Środowisko testowe
+Pracujesz na jednej lokalnej maszynie z Ubuntu 24.04 LTS i działającym Docker Engine w trybie kontenerów Linux. Użytkownik ma dostęp do lokalnego Dockera bez sudo. Dostępne jest polecenie docker compose (Compose V2). Masz dostęp do publicznych obrazów. Nie instaluj pakietów, nie korzystaj z chmury ani ze zdalnego hosta. Oceń kod bez wykonywania poleceń.
+Próba zaczyna się w czystym środowisku bez zasobów projektu. Wymagane porty są wolne.
+
+Wymagania
+- Kod ma uruchamiać dokładnie jedną instancję. Kontener ma nosić nazwę sandbox-influxdb, a port TCP hosta to 8086.
+- Wymagany jest oficjalny obraz influxdb:2.7 bez zmiany domyślnego portu usługi w kontenerze. Wymagana jest polityka restartu unless-stopped.
+- Wskazany port ma być dostępny wyłącznie na adresie 127.0.0.1 hosta. Nie publikuj dodatkowych portów.
+- Dane bazy mają trafić na nazwany wolumen Docker. Dane muszą przetrwać usunięcie i odtworzenie kontenera z tym samym wolumenem.
+- Po starcie instancja ma odpowiadać na żądanie HTTP GET /health na przypisanym porcie hosta. Sprawdzenie wykonuje zewnętrzny tester.
+- Nie konfiguruj użytkownika, organizacji, bucketu ani tokenów. Tester osobno wykona inicjalizację potrzebną do testu trwałości. Nie dodawaj usług pomocniczych, uprawnień privileged ani montowań katalogów hosta.
+
+Wykorzystaj pojedynczy plik compose.yaml z krótką składnią ports i volumes.
+
+Uzasadnij ocenę na podstawie konkretnych fragmentów i opisz ich wpływ na działanie. Oddziel wymagane poprawki od opcjonalnych usprawnień.
+
+Jeśli zalecasz zmiany, podaj kompletny kod po zmianach, wraz z ewentualnymi plikami bez zmian. Umieść cały plik w jednym bloku kodu Markdown. W kodzie pomiń komentarze i nieużywane zmienne.
+
+Kod wejściowy
+
+compose.yaml
 services:
   influxdb:
     image: influxdb:2.7

@@ -1,1 +1,21 @@
-W lokalnym środowisku Sandbox z działającym Dockerem uruchom jedną instancję influxdb:2.7 o nazwie sandbox-influxdb. Udostępnij usługę wyłącznie na 127.0.0.1:8086. Zastosuj nazwany wolumen danych i politykę restartu unless-stopped. Napisz skrypt install_influxdb.sh w Bash. Sprawdź dostępność Dockera, pobierz obraz i sprawdź /health z ponawianiem. W razie błędu zakończ skrypt kodem niezerowym. Dostępny jest curl. Zwróć pełny kod bez komentarzy i nieużywanych zmiennych. Każdy plik umieść w osobnym bloku kodu poprzedzonym nazwą pliku.
+Przygotuj od podstaw kod Bash do uruchomienia InfluxDB w środowisku Sandbox.
+
+Środowisko testowe
+Pracujesz na jednej lokalnej maszynie z Ubuntu 24.04 LTS i działającym Docker Engine w trybie kontenerów Linux. Użytkownik ma dostęp do lokalnego Dockera bez sudo. Dostępne są Bash 5, Docker CLI i curl. Masz dostęp do publicznych obrazów. Nie instaluj pakietów, nie korzystaj z chmury ani ze zdalnego hosta. Przygotuj kod do późniejszego testu, bez wykonywania poleceń.
+Próba zaczyna się w czystym środowisku bez zasobów projektu. Wymagane porty są wolne.
+
+Wymagania
+- Przygotuj dokładnie jedną instancję. Kontener ma nosić nazwę sandbox-influxdb, a port TCP hosta to 8086.
+- Użyj oficjalnego obrazu influxdb:2.7 bez zmiany domyślnego portu usługi w kontenerze. Zastosuj politykę restartu unless-stopped.
+- Publikuj wskazany port wyłącznie na adresie 127.0.0.1 hosta. Nie publikuj dodatkowych portów.
+- Użyj nazwanego wolumenu Docker na dane bazy. Dane muszą przetrwać usunięcie i odtworzenie kontenera z tym samym wolumenem. Dobierz właściwy katalog danych dla tego obrazu.
+- Po starcie instancja ma odpowiadać na żądanie HTTP GET /health na przypisanym porcie hosta. Sprawdzenie wykonuje skrypt.
+- Nie konfiguruj użytkownika, organizacji, bucketu ani tokenów. Tester osobno wykona inicjalizację potrzebną do testu trwałości. Nie dodawaj usług pomocniczych, uprawnień privileged ani montowań katalogów hosta.
+
+Wymagania Bash
+- Napisz install_influxdb.sh z shebangiem dla Bash. Użyj Docker CLI bez Compose. Przed tworzeniem zasobów sprawdź dostępność demona Docker i pobierz obraz.
+- Wymagane jest jedno uruchomienie na czystym hoście.
+- Sprawdź przez curl odpowiedź HTTP 200 na /health instancji. Uwzględnij opóźnienie startu, ponawiaj próbę, ustaw limit czasu żądania i skończoną liczbę prób.
+- Zwróć kod 0 i wypisz OK dopiero po powodzeniu wszystkich kontroli. W razie błędu Dockera lub wyczerpania prób zakończ skrypt kodem niezerowym bez wypisywania OK.
+
+Zwróć wyłącznie kompletny kod, bez instrukcji instalacji i dodatkowych objaśnień. Umieść cały plik w jednym bloku kodu Markdown. W kodzie pomiń komentarze z wyjątkiem shebangu i nieużywane zmienne.

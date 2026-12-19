@@ -1,5 +1,27 @@
-Zmodyfikuj poniższy kod tak, aby w jednym środowisku Sandbox działały trzy niezależne instancje influxdb:2.7 o nazwach sandbox-influxdb-1, sandbox-influxdb-2 i sandbox-influxdb-3. Użyj odpowiednio portów hosta 8086, 8087 i 8088 wyłącznie na 127.0.0.1, osobnych nazwanych wolumenów danych i polityki restartu unless-stopped. Zwróć jeden plik compose.yaml z trzema usługami. Użyj krótkiej składni portów i wolumenów, bez interpolacji. Zwróć pełny kod bez komentarzy i nieużywanych zmiennych. Każdy plik umieść w osobnym bloku kodu poprzedzonym nazwą pliku.
+Rozbuduj załączony kod Docker Compose do uruchomienia InfluxDB w środowisku Sandbox.
 
+Środowisko testowe
+Pracujesz na jednej lokalnej maszynie z Ubuntu 24.04 LTS i działającym Docker Engine w trybie kontenerów Linux. Użytkownik ma dostęp do lokalnego Dockera bez sudo. Dostępne jest polecenie docker compose (Compose V2). Masz dostęp do publicznych obrazów. Nie instaluj pakietów, nie korzystaj z chmury ani ze zdalnego hosta. Przygotuj kod do późniejszego testu, bez wykonywania poleceń.
+Poniższy przykład to kod źródłowy, który nie był uruchamiany. Rozbuduj go bez migracji istniejących danych. Próba zaczyna się w czystym środowisku bez zasobów projektu. Wymagane porty są wolne.
+
+Wymagania
+- Przygotuj dokładnie trzy niezależne instancje. Przypisz kontenerom sandbox-influxdb-1, sandbox-influxdb-2 i sandbox-influxdb-3 odpowiednio porty TCP hosta 8086, 8087 i 8088.
+- Użyj oficjalnego obrazu influxdb:2.7 bez zmiany domyślnego portu usługi w kontenerze. Zastosuj politykę restartu unless-stopped.
+- Publikuj każdy wskazany port wyłącznie na adresie 127.0.0.1 hosta. Nie publikuj dodatkowych portów.
+- Każda instancja wymaga własnego nazwanego wolumenu Docker. Dane instancji muszą być rozdzielone. Dane muszą przetrwać usunięcie i odtworzenie kontenera z tym samym wolumenem. Dobierz właściwy katalog danych dla tego obrazu.
+- Po starcie każda instancja ma odpowiadać na żądanie HTTP GET /health na przypisanym porcie hosta. Sprawdzenie wykonuje zewnętrzny tester.
+- Nie konfiguruj użytkownika, organizacji, bucketu ani tokenów. Tester osobno wykona inicjalizację potrzebną do testu trwałości. Nie dodawaj usług pomocniczych, uprawnień privileged ani montowań katalogów hosta.
+
+Wymagania Docker Compose
+- Dostarcz samodzielny plik compose.yaml. Zdefiniuj trzy odrębne usługi. Nazwa usługi jest dowolna. Wymaganą nazwę każdego kontenera ustaw jawnie w container_name.
+- Użyj krótkiej składni ports i volumes. Zadeklaruj nazwane wolumeny w tym samym pliku. Nie używaj pliku .env, interpolacji ani zewnętrznych zasobów.
+- Plik ma działać z docker compose config -q i docker compose up -d bez dodatkowych argumentów.
+
+Zwróć wyłącznie kompletny kod, bez instrukcji instalacji i dodatkowych objaśnień. Umieść cały plik w jednym bloku kodu Markdown. W kodzie pomiń komentarze i nieużywane zmienne.
+
+Kod wejściowy
+
+compose.yaml
 services:
   influxdb:
     image: influxdb:2.7
