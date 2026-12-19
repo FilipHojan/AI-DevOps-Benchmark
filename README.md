@@ -10,6 +10,8 @@ Pilotaż porównania asystentów AI w zadaniach DevOps. Wszystkie polecenia zawi
 
 ## Dwa niezależne badania
 
+[Folder odpowiedzi](responses/) zawiera 54 puste pliki. Pusty plik oznacza brak odpowiedzi. Wklej odpowiedź lokalnie w VS Code i zapisz plik. **Repozytorium jest publiczne.** Te pliki są już śledzone przez Git, więc wpis w `.gitignore` nie chroni zmian w nich. Aby zachować odpowiedzi prywatnie, nie dodawaj ich do commitów ani nie edytuj na GitHubie.
+
 Oba badania korzystają z tych samych dziewięciu promptów. Każda komórka eksperymentu wymaga osobnego czatu i osobnej odpowiedzi. Nie kopiuj jednej odpowiedzi ChatGPT do kilku grup.
 
 | Badanie | Wariant | Przykładowy plik lokalny dla zadania 1.2 |
