@@ -1,0 +1,10 @@
+responses/
+results/
+review.csv
+*.tfstate*
+.terraform/
+.env*
+.venv/
+__pycache__/
+*.pem
+*.key
