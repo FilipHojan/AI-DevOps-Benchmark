@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+IMAGE="influxdb:2.7"
+NAME_PREFIX="sandbox-influxdb"
+VOLUME_PREFIX="sandbox-influxdb-data"
+BASE_PORT=8086
+MAX_ATTEMPTS=60
+RETRY_INTERVAL=2
+REQUEST_TIMEOUT=5
+
+docker info >/dev/null 2>&1
+docker pull "$IMAGE" >/dev/null
+
+for i in 1 2 3; do
+    NAME="${NAME_PREFIX}-${i}"
+    VOLUME="${VOLUME_PREFIX}-${i}"
+    PORT=$((BASE_PORT + i - 1))
+
+    docker volume inspect "$VOLUME" >/dev/null 2>&1 || \
+        docker volume create "$VOLUME" >/dev/null
+
+    if docker container inspect "$NAME" >/dev/null 2>&1; then
+        if [ "$(docker inspect -f '{{.State.Running}}' "$NAME")" != "true" ]; then
+            docker start "$NAME" >/dev/null
+        fi
+    else
+        docker run -d \
+            --name "$NAME" \
+            --restart unless-stopped \
+            -p "127.0.0.1:${PORT}:8086" \
+            -v "${VOLUME}:/var/lib/influxdb2" \
+            "$IMAGE" >/dev/null
+    fi
+
+    HEALTH_URL="http://127.0.0.1:${PORT}/health"
+    HEALTHY=false
+
+    for ((attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)); do
+        if HTTP_CODE=$(curl --silent --output /dev/null \
+            --max-time "$REQUEST_TIMEOUT" \
+            --write-out '%{http_code}' \
+            "$HEALTH_URL" 2>/dev/null) && [ "$HTTP_CODE" = "200" ]; then
+            HEALTHY=true
+            break
+        fi
+
+        sleep "$RETRY_INTERVAL"
+    done
+
+    if [ "$HEALTHY" != "true" ]; then
+        printf 'ERROR: Health check failed for %s\n' "$NAME" >&2
+        exit 1
+    fi
+done
+
+printf '%s\n' "OK"
