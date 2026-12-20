@@ -1,0 +1,2 @@
+narzedzie;grupa;test;proba;walidacja_20;dzialanie_40;wymagania_potwierdzone_30;zmienne_5;komentarze_5;potwierdzone;punkty_100;status
+Microsoft Copilot;copilot;2.1;1;;;25;5;5;35;;Uzupełniono brakujący fragment pierwszej odpowiedzi. Kontrola statyczna i przeliczenie w Pythonie dla 3 i 2 instancji potwierdziły nazwy, porty i osobne wolumeny. Brak zbędnych zmiennych i komentarzy. Otwarte: walidacja Terraform, działanie, pusty ponowny plan i zmiana z 3 na 2 w tym samym stanie. Sprawdzić wpływ prevent_destroy na usunięcie trzeciego wolumenu. Model i plan nieustalone.
