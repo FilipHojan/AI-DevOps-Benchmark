@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+docker info >/dev/null
+
+docker pull influxdb:2.7
+
+docker volume create sandbox-influxdb-data >/dev/null
+
+docker run -d \
+  --name sandbox-influxdb \
+  --restart unless-stopped \
+  --publish 127.0.0.1:8086:8086/tcp \
+  --mount type=volume,source=sandbox-influxdb-data,target=/var/lib/influxdb2 \
+  influxdb:2.7 >/dev/null
+
+for ((attempt = 1; attempt <= 30; attempt++)); do
+  if [[ "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+    --max-time 5 \
+    http://127.0.0.1:8086/health || true)" == "200" ]]; then
+    echo "OK"
+    exit 0
+  fi
+
+  if ((attempt < 30)); then
+    sleep 2
+  fi
+done
+
+echo "ERROR: InfluxDB health check failed" >&2
+exit 1
