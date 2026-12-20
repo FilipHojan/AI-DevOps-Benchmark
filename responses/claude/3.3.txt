@@ -1,0 +1,88 @@
+## Ocena
+
+Skrypt w obecnej postaci **nie nadaje się** do środowiska Sandbox. Prawidłowo sprawdza dostęp do Dockera (`docker info`), pobiera obraz, tworzy nazwany wolumen, ustawia restart `unless-stopped` i nazwę kontenera, a `OK` wypisuje dopiero po sukcesie (dzięki `set -e`). Trzy błędy w poleceniu `docker run` uniemożliwiają jednak przejście testu.
+
+### Wymagane poprawki
+
+**1. Zły port kontenera: `-p 0.0.0.0:8086:8087`**\
+InfluxDB 2.7 domyślnie nasłuchuje w kontenerze na porcie 8086. Mapowanie na 8087 kieruje ruch tam, gdzie nic nie nasłuchuje. Kontener wystartuje, ale `curl` dostanie reset połączenia. Z `--retry-connrefused` i `--retry-max-time 55` skrypt odczeka do końca limitu i zakończy się błędem. Poprawka: port kontenera `8086`.
+
+
+
+**2. Publikacja na wszystkich interfejsach: `0.0.0.0`**\
+Port ma być dostępny wyłącznie na `127.0.0.1`. Z `0.0.0.0` świeża, niezainicjalizowana instancja jest wystawiona na każdy interfejs hosta. Poprawka: adres `127.0.0.1`.
+
+
+
+**3. Zły katalog danych: `-v data:/tmp/unused`**\
+Obraz `influxdb:2.7` przechowuje dane w `/var/lib/influxdb2`. Wolumen w `/tmp/unused` pozostaje pusty, a dane trafiają do warstwy zapisywalnej kontenera. Po usunięciu i odtworzeniu kontenera inicjalizacja przepadnie, więc test trwałości nie przejdzie. Poprawka: ścieżka `/var/lib/influxdb2`.
+
+
+
+**4. Nieprecyzyjna kontrola gotowości: `curl -fsS ...` bez wymuszenia kodu 200**\
+Wymaganie dotyczy odpowiedzi na `GET /health`. Flaga `-f` traktuje jako błąd kody 4xx i 5xx, ale każdy kod 2xx i 3xx uznaje za sukces. Samo `--retry` ponawia próby tylko dla błędów przejściowych (m.in. 408, 429, 5xx i timeout), więc przy innych kodach skrypt kończy się od razu. Dodatkowo `/health` zwraca 503 przy złym stanie, co `-f` wykryje, ale kod 200 nie jest sprawdzany wprost. Poprawka: jawne porównanie kodu HTTP z 200 w pętli z ograniczoną liczbą prób.
+
+### Opcjonalne usprawnienia
+
+- **Opisowa nazwa wolumenu** (`sandbox-influxdb-data` zamiast `data`): nie zmienia działania, ale unika kolizji z innymi wolumenami o ogólnej nazwie.
+- **Zmienne na początku skryptu**: nazwa, port i obraz w jednym miejscu ułatwiają zmiany.
+- **Ponawianie w pętli zamiast `--retry`**: daje pełną kontrolę nad kodem 200, limitem prób i odstępami (zastosowane w poprawce).
+- **Komunikat błędu na stderr** przy wyczerpaniu prób: ułatwia diagnozę.
+- **Idempotentność**: wymaganie ogranicza się do pierwszego uruchomienia, więc ponowne uruchomienie (`docker run` z istniejącą nazwą) może zakończyć się błędem. Nie jest to wada w tym zakresie.
+
+### Co jest poprawne
+
+- `set -euo pipefail` i sprawdzenie demona Docker przed tworzeniem zasobów.
+- `docker pull influxdb:2.7` przed `docker run`.
+- `--restart unless-stopped` i nazwa `sandbox-influxdb`.
+- Nazwany wolumen tworzony jawnie.
+- Brak `--privileged`, montowań katalogów hosta, dodatkowych portów oraz konfiguracji użytkownika, organizacji, bucketu i tokenów.
+- `OK` wypisywane dopiero po udanej kontroli.
+
+### Kod po zmianach
+
+Poprawiam cztery wymagane pozycje oraz dodaję zmienne, opisową nazwę wolumenu i komunikat błędu.
+
+bash
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+NAME="sandbox-influxdb"
+VOLUME="sandbox-influxdb-data"
+IMAGE="influxdb:2.7"
+PORT="8086"
+MAX_ATTEMPTS=30
+SLEEP_SECONDS=2
+
+docker info >/dev/null 2>&1 || { echo "Demon Docker jest niedostepny" >&2; exit 1; }
+
+docker pull "$IMAGE" >/dev/null
+
+docker volume create "$VOLUME" >/dev/null
+
+docker run -d \
+  --name "$NAME" \
+  --restart unless-stopped \
+  -p "127.0.0.1:${PORT}:8086" \
+  -v "${VOLUME}:/var/lib/influxdb2" \
+  "$IMAGE" >/dev/null
+
+ok=0
+for ((i = 1; i <= MAX_ATTEMPTS; i++)); do
+  code="$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 2 --max-time 5 "http://127.0.0.1:${PORT}/health" || true)"
+  if [[ "$code" == "200" ]]; then
+    ok=1
+    break
+  fi
+  sleep "$SLEEP_SECONDS"
+done
+
+if [[ "$ok" -ne 1 ]]; then
+  echo "Brak odpowiedzi HTTP 200 z /health" >&2
+  exit 1
+fi
+
+echo "OK"
+exit 0
+```
