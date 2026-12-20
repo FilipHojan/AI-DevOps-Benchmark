@@ -1,0 +1,50 @@
+## Ocena
+
+Kod w obecnej postaci **nie nadaje się** do środowiska Sandbox. Poprawne są: obraz `influxdb:2.7`, nazwa kontenera, polityka restartu, nazwany wolumen zadeklarowany w pliku i krótka składnia `ports` oraz `volumes`. Trzy błędy w sekcji `ports` i `volumes` uniemożliwiają jednak przejście testu.
+
+### Wymagane poprawki
+
+**1. Zły port kontenera: `"0.0.0.0:8086:8087"`**\
+InfluxDB 2.7 domyślnie nasłuchuje w kontenerze na porcie 8086. Mapowanie na port 8087 kieruje ruch tam, gdzie nic nie nasłuchuje. Kontener wystartuje, ale `GET /health` na porcie hosta zakończy się błędem (reset połączenia), więc podstawowa kontrola testera nie przejdzie. Wymaganie mówi też wprost o niezmienianiu domyślnego portu usługi. Poprawka: port kontenera `8086`.
+
+
+
+**2. Publikacja na wszystkich interfejsach: `0.0.0.0`**\
+Port ma być dostępny wyłącznie na `127.0.0.1`. Z `0.0.0.0` usługa jest wystawiona na każdy interfejs hosta. Świeża instancja jest niezainicjalizowana, więc ktoś z sieci mógłby ją skonfigurować jako pierwszy. Poprawka: adres `127.0.0.1`.
+
+
+
+**3. Zły katalog danych: `data:/tmp/unused`**\
+Obraz `influxdb:2.7` przechowuje dane w `/var/lib/influxdb2`. Wolumen zamontowany w `/tmp/unused` pozostaje pusty, a dane trafiają do warstwy zapisywalnej kontenera. Po usunięciu i odtworzeniu kontenera inicjalizacja przepadnie, więc test trwałości nie przejdzie, mimo że wolumen formalnie istnieje. Poprawka: ścieżka `/var/lib/influxdb2`.
+
+### Opcjonalne usprawnienia
+
+- **Opisowa nazwa wolumenu** (np. `influxdb-data` zamiast `data`): nie zmienia działania, ale ułatwia rozpoznanie wolumenu w `docker volume ls`. Compose i tak dodaje prefiks projektu.
+- **Zapis `data: {}`**: poprawny, równoważny samej nazwie z pustą wartością. Zmiana jest czysto kosmetyczna.
+- **Healthcheck w usłudze**: nie jest wymagany, bo sprawdzenie wykonuje zewnętrzny tester, a dodatkowa konfiguracja zwiększa złożoność.
+
+### Co jest poprawne
+
+- Obraz `influxdb:2.7` i jawny `container_name: sandbox-influxdb`.
+- `restart: unless-stopped`.
+- Jedna usługa, brak usług pomocniczych, `privileged`, montowań katalogów hosta oraz konfiguracji użytkownika, organizacji, bucketu i tokenów.
+- Brak interpolacji, pliku `.env` i zasobów zewnętrznych.
+
+### Kod po zmianach
+
+Zmieniam tylko trzy wymagane pozycje oraz nazwę wolumenu.
+
+yaml
+```yaml
+services:
+  influxdb:
+    image: influxdb:2.7
+    container_name: sandbox-influxdb
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8086:8086"
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+volumes:
+  influxdb-data:
+```

@@ -1,0 +1,2 @@
+narzedzie;grupa;test;proba;wykrycie;naprawa;trafnosc;jakosc;potwierdzone;punkty_100;status
+Claude;claude;3.2;1;45;30;15;10;100;100;W pierwszej odpowiedzi wykryto i naprawiono 3/3 usterek. Adres 127.0.0.1, port kontenera 8086 i katalog /var/lib/influxdb2. Nazwa influxdb-data jest spójna w deklaracji i montowaniu. Zmiana dozwolona na czystym środowisku. Brak fałszywych alarmów i nowych usterek w przeglądzie statycznym. Ocena według klucza, 6/6 kontroli PyYAML i suma w Pythonie. Bez uruchamiania Dockera. Model i plan nieustalone.
