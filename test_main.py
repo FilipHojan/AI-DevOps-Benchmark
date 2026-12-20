@@ -65,6 +65,31 @@ class StudyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Różne odpowiedzi"):
             cli([], self.root)
 
+    def test_saved_cards_and_local_override(self):
+        cli(["--study", "narzedzia"], self.root)
+        folder = self.root / "responses" / "chatgpt"
+        dest = self.out / "narzedzia"
+        for task, count in [(1, 35), (2, 35), (3, 100)]:
+            case = f"{task}.1"
+            (folder / f"{case}.txt").write_text("test", encoding="utf-8")
+            (folder / f"{case}.review.csv").write_text(
+                "grupa;test;proba;potwierdzone;punkty_100\n"
+                f"chatgpt;{case};1;{count};{100 if task == 3 else ''}\n", encoding="utf-8")
+        cli(["--study", "narzedzia"], self.root)
+        tech = read_table(dest / "technologie.csv")
+        self.assertEqual(tech[1], ["Terraform", "170", "", ""])
+        self.assertEqual(tech[-1][1], "")
+        self.assertIn(">170</text>", (dest / "technologie.svg").read_text(encoding="utf-8"))
+        self.assertEqual(read_table(dest / "summary.csv")[1], ["chatgpt", "3", "1", ""])
+        review = self.root / "review.csv"
+        header, *rows = read_table(review)
+        for key in BUILD:
+            rows[0][header.index(key)] = "0"
+        with review.open("w", encoding="utf-8-sig", newline="") as stream:
+            csv.writer(stream, delimiter=";").writerows([header, *rows])
+        cli(["--study", "narzedzia"], self.root)
+        self.assertEqual(read_table(dest / "technologie.csv")[1][1], "135")
+
     def test_tools_only(self):
         cli(["--study", "narzedzia"], self.root)
         self.assertFalse((self.out / "openai").exists())

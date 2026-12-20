@@ -1,6 +1,18 @@
 # AI DevOps Benchmark
 
-Pilotaż porównania asystentów AI w zadaniach DevOps. Wszystkie polecenia zawierają dane wejściowe. Każdy link prowadzi do tekstu gotowego do skopiowania.
+## Badanie I · wyniki wstępne
+
+**27/27 odpowiedzi** · Stan na 20 grudnia 2026 r.
+
+[![Potwierdzone punkty według technologii. ChatGPT 565, Claude 560, Microsoft Copilot 570.](reports/technologie-2026-12-20.svg)](reports/badanie-1-2026-12-20.md)
+
+[Wyniki dziewięciu zadań i 27 kart ocen](reports/badanie-1-2026-12-20.md) · [Odpowiedzi](responses/)
+
+W tabeli widać punkty potwierdzone do tej pory. Na ocenę czeka jeszcze 330 pkt dla ChatGPT, 335 pkt dla Claude i 330 pkt dla Copilota. Testy działania infrastruktury pozostają otwarte.
+
+## Polecenia do obu badań
+
+Każdy link prowadzi do pełnego polecenia z danymi wejściowymi.
 
 | Zadanie | Terraform | Docker Compose | Bash |
 |---|---|---|---|
@@ -10,18 +22,18 @@ Pilotaż porównania asystentów AI w zadaniach DevOps. Wszystkie polecenia zawi
 
 ## Dwa niezależne badania
 
-[Folder odpowiedzi](responses/) zawiera 54 puste pliki. Pusty plik oznacza brak odpowiedzi. Wklej odpowiedź lokalnie w VS Code i zapisz plik. **Repozytorium jest publiczne.** Te pliki są już śledzone przez Git, więc wpis w `.gitignore` nie chroni zmian w nich. Aby zachować odpowiedzi prywatnie, nie dodawaj ich do commitów ani nie edytuj na GitHubie.
+[Folder odpowiedzi](responses/) zawiera sześć katalogów po dziewięć zadań. Pusty plik oznacza brak odpowiedzi. Wklej odpowiedź lokalnie w VS Code i zapisz plik. **Repozytorium jest publiczne.** Te pliki są już śledzone przez Git, więc wpis w `.gitignore` nie chroni zmian w nich. Aby zachować odpowiedzi prywatnie, nie dodawaj ich do commitów ani nie edytuj na GitHubie.
 
 Oba badania korzystają z tych samych dziewięciu promptów. Każda komórka eksperymentu wymaga osobnego czatu i osobnej odpowiedzi. Nie kopiuj jednej odpowiedzi ChatGPT do kilku grup.
 
 | Badanie | Wariant | Przykładowy plik lokalny dla zadania 1.2 |
 |---|---|---|
-| I. Narzędzia | ChatGPT | `responses/chatgpt/1.2.txt` |
-| I. Narzędzia | Claude | `responses/claude/1.2.txt` |
-| I. Narzędzia | Microsoft Copilot | `responses/copilot/1.2.txt` |
-| II. OpenAI | Szybki | `responses/openai_szybki/1.2.txt` |
-| II. OpenAI | Średni | `responses/openai_sredni/1.2.txt` |
-| II. OpenAI | Wysoki | `responses/openai_wysoki/1.2.txt` |
+| I. Narzędzia | ChatGPT | [`responses/chatgpt/1.2.txt`](responses/chatgpt/1.2.txt) |
+| I. Narzędzia | Claude | [`responses/claude/1.2.txt`](responses/claude/1.2.txt) |
+| I. Narzędzia | Microsoft Copilot | [`responses/copilot/1.2.txt`](responses/copilot/1.2.txt) |
+| II. OpenAI | Szybki | [`responses/openai_szybki/1.2.txt`](responses/openai_szybki/1.2.txt) |
+| II. OpenAI | Średni | [`responses/openai_sredni/1.2.txt`](responses/openai_sredni/1.2.txt) |
+| II. OpenAI | Wysoki | [`responses/openai_wysoki/1.2.txt`](responses/openai_wysoki/1.2.txt) |
 
 W badaniu II nazwy Szybki, Średni i Wysoki są etykietami projektu. Przed serią ustal, którym dostępnym ustawieniom odpowiadają. Zapisz dosłowną nazwę ustawienia z interfejsu w `tryb_ui`, faktyczny model i plan. Dla każdej próby zachowaj takie same warunki i zmieniaj tylko badany tryb. Jeśli ustawienia nie da się wybrać, zostaw brak danych. Gdy nie da się potwierdzić wspólnego modelu, opisuj obserwacje jako różnice między konfiguracjami. Program nie wysyła zapytań i nie przełącza ustawień konta.
 
@@ -32,7 +44,7 @@ Kopiuj **cały plik TXT** wraz z kodem wejściowym. Wersja zamrożona do pilota�
 1. Zacznij od 1.2 dla ChatGPT, Claude i Microsoft Copilot. Następnie 2.2 i 3.2, potem analogicznie Terraform i Bash. Dla każdej pary narzędzie–zadanie otwórz nowy czat. Wyłącz personalizację, jeśli jest dostępna. Przekazuj wyłącznie tekst zadania, bez repozytorium i klucza. Zachowaj pierwszą odpowiedź w całości, także błędy i odmowy. Nie poprawiaj ręcznie.
 2. Badanie I porównuje bezpłatne plany trzech usług. Zapisz datę, faktyczny plan i widoczny model lub „nieujawniony”. Przejście na inny model po limicie oznacz oddzielnie. Dla porównania zachowaj te same ustawienia dostępu do dodatkowych narzędzi, o ile interfejsy na to pozwalają.
 3. Badanie II obejmuje trzy ustawienia jednego modelu. Jeśli zmienia się też model, opisuj wynik jako porównanie konfiguracji. Nie łącz obu badań. Każde pełne badanie to 27 pierwszych odpowiedzi. Jedna próbka na zadanie służy do pilotażu, a nie do wnioskowania o całej populacji.
-4. Surowe odpowiedzi zapisz w UTF-8 np. `responses/claude/1.2.txt`. Zachowaj bloki kodu Markdown. Zapisz identyfikator testu, narzędzie, plan, model, tryb i datę w notatkach lub w arkuszu. Brak danych nie jest błędem modelu.
+4. Surowe odpowiedzi zapisz w UTF-8 np. [`responses/claude/1.2.txt`](responses/claude/1.2.txt). Zachowaj bloki kodu Markdown. Zapisz identyfikator testu, narzędzie, plan, model, tryb i datę w notatkach lub w arkuszu. Brak danych nie jest błędem modelu.
 5. Przy wykonywaniu kodu użyj jednej wersji Ubuntu, tego samego obrazu (zanotuj digest tagu influxdb:2.7), tych samych wersji narzędzi i providera we wszystkich próbach. Zaczynaj od czystego środowiska. Modyfikacja dotyczy kodu bazowego, bez migracji działającej maszyny.
 
 ## Lokalny przegląd odpowiedzi
@@ -52,6 +64,10 @@ Pierwszy start tworzy katalogi odpowiedzi i lokalny arkusz `review.csv` (UTF-8, 
 | Tylko badanie I | `python main.py --study narzedzia` | `results/narzedzia/porownanie.csv` |
 | Tylko badanie II | `python main.py --study openai` | `results/openai/porownanie.csv` |
 | Oba badania | `python main.py` | Obie tabele osobno |
+
+Skrypt zapisuje kolorową tabelę `technologie.svg` i jej wersję `technologie.csv` w katalogu każdego badania. Sumuje potwierdzone punkty z trzech zadań danej technologii. Kreska oznacza, że brakuje co najmniej jednej oceny potrzebnej do obliczenia sumy.
+
+Jeśli w lokalnym `review.csv` nie uzupełniono żadnego kryterium danego zadania, program korzysta z sąsiedniej karty `*.review.csv` przypisanej do pierwszej odpowiedzi. Po wpisaniu własnych punktów pierwszeństwo ma lokalny arkusz. Niepełna lokalna ocena pozostawia wynik pusty. W tabeli `porownanie.csv` widoczne są tylko wyniki końcowe.
 
 W każdym katalogu badania znajdziesz też szczegóły w `results.csv` oraz liczniki i punktację w `summary.csv`. Program aktualizuje tylko wybrane badania. Zbiorcze pliki bezpośrednio w results/ dotyczą ostatniego uruchomienia. Puste komórki oznaczają brak kompletu ocen. Każdy wariant ma osobną sumę do 900 pkt po ocenie 9 zadań. Nie dodawaj wyników z dwóch badań.
 

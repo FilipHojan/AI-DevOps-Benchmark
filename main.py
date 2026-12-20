@@ -8,6 +8,8 @@ from pathlib import Path
 
 import yaml
 
+from scoreboard import render_table, saved_score, technology_table
+
 ROOT = Path(__file__).resolve().parent
 STUDIES = {
     "narzedzia": {"chatgpt": "ChatGPT", "claude": "Claude", "copilot": "Microsoft Copilot"},
@@ -197,7 +199,7 @@ def run(root, groups=GROUPS):
             rows[key] = r
     out = root / "results"
     out.mkdir(exist_ok=True)
-    report, totals, matrix = [], [], {}
+    report, totals, matrix, confirmed = [], [], {}, {}
     models, plans, unknown_model = set(), set(), False
     for group in groups:
         folder = root / "responses" / group
@@ -218,6 +220,11 @@ def run(root, groups=GROUPS):
                 if plan:
                     plans.add(plan)
             score = points(case, row) if raw else ""
+            partial = score
+            rubric = AUDIT if case.startswith("3.") else BUILD
+            if raw and not any(row.get(k) for k in rubric):
+                partial, score = saved_score(folder, group, case)
+            confirmed[group, case] = partial
             if score != "":
                 scores.append(score)
             done += bool(raw)
@@ -231,7 +238,7 @@ def run(root, groups=GROUPS):
                            PROMPT_REVISION, LABELS[group],
                            *(metadata(row.get(k)) for k in ("model", "plan", "data", "tryb_ui"))])
         totals.append([group, done, len(scores), sum(scores) if len(scores) == 9 else ""])
-        print(f"{LABELS[group]}: {done}/9 odpowiedzi, {len(scores)}/9 ocen")
+        print(f"{LABELS[group]}: {done}/9 odpowiedzi, {len(scores)}/9 ocen końcowych")
     if unknown_model or len(models) > 1 or len(plans) > 1:
         print("Uwaga: w badaniu II model jest nieznany albo zmienia się model lub plan. "
               "Porównuj konfiguracje, bez przypisywania różnic wyłącznie trybowi.")
@@ -253,6 +260,10 @@ def run(root, groups=GROUPS):
         table = [[case, *(matrix[g, case] for g in selected)] for case in CASES]
         table.append(["Suma / 900", *(r[3] for r in subset)])
         write_csv(directory / "porownanie.csv", ["Test", *(LABELS[g] for g in selected)], table)
+        labels = [LABELS[g] for g in selected]
+        tech_rows = technology_table(selected, confirmed)
+        write_csv(directory / "technologie.csv", ["Technologia", *labels], tech_rows)
+        (directory / "technologie.svg").write_text(render_table(labels, tech_rows), encoding="utf-8")
         print(f"{study}: {sum(r[1] for r in subset)}/{len(selected)*len(CASES)} odpowiedzi")
 
 

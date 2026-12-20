@@ -1,0 +1,162 @@
+Ocena kodu
+Nie spełnia wymagań
+Plik ma poprawną strukturę Docker Compose V2 i zawiera podstawowe elementy konfiguracji kontenera, ale występują w nim trzy błędy uniemożliwiające prawidłowe spełnienie wymagań Sandbox.
+
+1. Analiza kodu wejściowego
+Poprawne elementy
+Obraz:
+
+
+yaml
+image: influxdb:2.7
+Poprawnie wskazano oficjalny obraz InfluxDB w wersji 2.7.
+
+Nazwa kontenera:
+
+
+yaml
+container_name: sandbox-influxdb
+Nazwa jest zgodna z wymaganiami.
+
+Polityka restartu:
+
+
+yaml
+restart: unless-stopped
+Poprawnie zapewnia automatyczne ponowne uruchamianie kontenera, z wyjątkiem sytuacji, gdy został jawnie zatrzymany.
+
+Deklaracja wolumenu:
+
+
+yaml
+volumes:
+  data: {}
+Poprawnie deklaruje nazwany wolumen Docker. Wolumen może istnieć niezależnie od kontenera i zachować dane po jego usunięciu.
+
+Błędy wymagające poprawy
+1. Nieprawidłowe mapowanie portów
+
+Kod wejściowy:
+
+
+yaml
+ports:
+  - "0.0.0.0:8086:8087"
+Występują dwa problemy:
+
+0.0.0.0 udostępnia port na wszystkich interfejsach hosta, zamiast wyłącznie na localhost.
+
+Port kontenera 8087 jest nieprawidłowy. Domyślny port InfluxDB 2.7 to 8086.
+
+Poprawna konfiguracja:
+
+
+yaml
+ports:
+  - "127.0.0.1:8086:8086"
+2. Nieprawidłowy katalog montowania wolumenu
+
+Kod wejściowy:
+
+
+yaml
+volumes:
+  - data:/tmp/unused
+Katalog /tmp/unused nie jest katalogiem danych InfluxDB 2.x.
+
+Należy zastosować:
+
+
+yaml
+volumes:
+  - data:/var/lib/influxdb2
+Dzięki temu baza będzie zapisywać dane w nazwanym wolumenie, a nie w nietrwałej warstwie kontenera.
+
+2. Ocena zgodności z wymaganiami
+Wymaganie
+
+Ocena
+
+Jedna instancja
+
+OK
+
+Obraz influxdb:2.7
+
+OK
+
+Nazwa sandbox-influxdb
+
+OK
+
+Restart unless-stopped
+
+OK
+
+Port hosta 8086
+
+OK
+
+Port kontenera 8086
+
+Błąd
+
+Publikowanie tylko na 127.0.0.1
+
+Błąd
+
+Nazwany wolumen
+
+OK
+
+Właściwy katalog danych
+
+Błąd
+
+Dostępność GET /health
+
+Nieprawidłowy
+port
+
+Brak dodatkowych usług
+
+OK
+
+3. Kompletny kod po poprawkach
+Wystarczy poprawić mapowanie portu i katalog montowania danych. Pozostałe elementy mogą pozostać bez zmian.
+
+compose.yaml
+
+
+yaml
+services:
+  influxdb:
+    image: influxdb:2.7
+    container_name: sandbox-influxdb
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8086:8086"
+    volumes:
+      - data:/var/lib/influxdb2
+
+volumes:
+  data: {}
+4. Opcjonalne usprawnienia
+Można rozważyć następujące zmiany:
+
+Przypięcie obrazu przez digest – zapewnia większą powtarzalność wdrożeń niż sam tag 2.7.
+
+Healthcheck w Compose – umożliwia Dockerowi monitorowanie stanu zdrowia kontenera, ale nie jest wymagany, ponieważ kontrolę wykonuje zewnętrzny tester.
+
+Jawna nazwa wolumenu – można ustawić name: sandbox-influxdb-data, aby nazwa wolumenu była niezależna od nazwy projektu Compose.
+
+Nie należy dodawać konfiguracji inicjalizacyjnej InfluxDB, ponieważ użytkownika, organizację, bucket i token utworzy osobno tester.
+
+Wniosek
+Kod wejściowy wymaga dwóch poprawek:
+
+Publikowania portu 8086 wyłącznie na 127.0.0.1.
+
+Montowania wolumenu w /var/lib/influxdb2.
+
+Po ich wprowadzeniu konfiguracja spełnia wymagania Sandbox, zapewnia trwałość danych i umożliwia zewnętrznemu testerowi sprawdzenie endpointu HTTP /health pod adresem http://127.0.0.1:8086/health.

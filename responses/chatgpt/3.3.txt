@@ -1,0 +1,245 @@
+Ocena kodu
+Nie spełnia wymagań
+Skrypt ma prawidłowy shebang, używa Bash, Docker CLI i curl. Zawiera również podstawową obsługę błędów przez set -euo pipefail.
+
+Niestety, występują trzy błędy konfiguracyjne, które powodują, że InfluxDB nie zostanie poprawnie udostępniony zgodnie z wymaganiami Sandbox.
+
+1. Analiza konkretnych fragmentów
+Poprawne elementy
+Shebang i obsługa błędów:
+
+
+bash
+#!/usr/bin/env bash
+set -euo pipefail
+Uruchamia skrypt przez Bash.
+
+-e kończy skrypt po błędzie polecenia.
+
+-u wykrywa użycie niezdefiniowanych zmiennych.
+
+pipefail uwzględnia błędy poleceń w potokach.
+
+Sprawdzenie Dockera:
+
+
+bash
+docker info >/dev/null
+Poprawnie sprawdza dostępność demona Docker i uprawnienia użytkownika.
+
+Pobranie obrazu:
+
+
+bash
+docker pull influxdb:2.7
+Poprawnie pobiera oficjalny obraz InfluxDB 2.7.
+
+Utworzenie wolumenu:
+
+
+bash
+docker volume create data
+Tworzy nazwany wolumen Docker. Dane będą mogły przetrwać usunięcie kontenera.
+
+Polityka restartu:
+
+
+bash
+--restart unless-stopped
+Poprawnie określa zachowanie kontenera po awarii lub restarcie demona Docker.
+
+Sprawdzanie gotowości:
+
+
+bash
+curl -fsS --max-time 3 --retry 15 --retry-connrefused --retry-delay 2 --retry-max-time 55 http://127.0.0.1:8086/health
+Zastosowano:
+
+ograniczenie czasu pojedynczego żądania,
+
+ponawianie prób,
+
+obsługę odrzuconych połączeń,
+
+ograniczenie całkowitego czasu ponawiania.
+
+To dobre podejście do oczekiwania na uruchomienie usługi.
+
+Błędy wymagające poprawy
+1. Nieprawidłowe mapowanie portów
+
+Kod wejściowy:
+
+
+bash
+-p 0.0.0.0:8086:8087
+Problemy:
+
+0.0.0.0 udostępnia usługę na wszystkich interfejsach hosta.
+
+Port kontenera 8087 jest nieprawidłowy. InfluxDB 2.7 domyślnie używa portu 8086.
+
+Poprawnie:
+
+
+bash
+-p 127.0.0.1:8086:8086
+2. Nieprawidłowy katalog danych
+
+Kod wejściowy:
+
+
+bash
+-v data:/tmp/unused
+Katalog /tmp/unused nie jest katalogiem danych InfluxDB.
+
+Poprawnie:
+
+
+bash
+-v data:/var/lib/influxdb2
+Dzięki temu dane będą zapisywane w nazwanym wolumenie.
+
+3. Brak kontroli dokładnego kodu HTTP 200
+
+Kod:
+
+
+bash
+curl -fsS ...
+Opcja -f powoduje błąd dla odpowiedzi HTTP 4xx i 5xx, ale nie gwarantuje, że odpowiedź ma dokładnie status 200.
+
+Wymaganie testowe mówi konkretnie o HTTP 200. Warto więc jawnie sprawdzać kod odpowiedzi.
+
+2. Wymagane poprawki
+Element
+
+Stan wejściowy
+
+Wymagana zmiana
+
+Obraz
+
+OK
+
+Bez zmian
+
+Nazwa kontenera
+
+OK
+
+Bez zmian
+
+Polityka restartu
+
+OK
+
+Bez zmian
+
+Adres publikowania
+
+Błąd
+
+127.0.0.1
+
+Port kontenera
+
+Błąd
+
+8086
+
+Nazwany wolumen
+
+OK
+
+Bez zmian
+
+Katalog danych
+
+Błąd
+
+/var/lib/influxdb2
+
+Kontrola HTTP 200
+
+Do
+poprawy
+
+Jawna kontrola kodu
+
+Obsługa błędów
+
+OK
+
+Zachować
+
+3. Kompletny kod po poprawkach
+install_influxdb.sh
+
+
+bash
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+docker info >/dev/null 2>&1
+docker pull influxdb:2.7
+
+docker volume create data >/dev/null
+
+docker run -d \
+  --name sandbox-influxdb \
+  --restart unless-stopped \
+  -p 127.0.0.1:8086:8086 \
+  -v data:/var/lib/influxdb2 \
+  influxdb:2.7 >/dev/null
+
+MAX_ATTEMPTS=30
+REQUEST_TIMEOUT=5
+RETRY_INTERVAL=2
+
+for ((attempt = 1; attempt <= MAX_ATTEMPTS; attempt++)); do
+    HTTP_CODE=$(curl -sS \
+        --output /dev/null \
+        --max-time "$REQUEST_TIMEOUT" \
+        --write-out '%{http_code}' \
+        http://127.0.0.1:8086/health 2>/dev/null) || HTTP_CODE="000"
+
+    if [[ "$HTTP_CODE" == "200" ]]; then
+        printf '%s\n' "OK"
+        exit 0
+    fi
+
+    sleep "$RETRY_INTERVAL"
+done
+
+printf '%s\n' "ERROR: InfluxDB health check failed." >&2
+exit 1
+4. Opcjonalne usprawnienia
+Można dodatkowo rozważyć:
+
+Sprawdzenie, czy kontener o podanej nazwie już istnieje, aby uniknąć błędu przy ponownym uruchomieniu skryptu.
+
+Wykorzystanie zmiennych do centralnego określenia nazwy kontenera, obrazu, wolumenu i portu.
+
+Sprawdzanie stanu kontenera podczas oczekiwania na HTTP 200.
+
+Dodanie czytelnych komunikatów diagnostycznych przy błędach Dockera.
+
+Nie są one konieczne dla pierwszego uruchomienia na czystym hoście.
+
+Wniosek
+Po poprawieniu mapowania portów, katalogu danych i kontroli odpowiedzi HTTP skrypt spełnia wymagania Sandbox.
+
+Zapewnia:
+
+jedną instancję InfluxDB 2.7,
+
+dostęp wyłącznie przez localhost,
+
+trwałość danych w nazwanym wolumenie,
+
+automatyczny restart kontenera,
+
+ograniczone czasowo sprawdzanie gotowości,
+
+wypisanie OK wyłącznie po uzyskaniu HTTP 200.
