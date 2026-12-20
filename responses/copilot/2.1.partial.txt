@@ -1,0 +1,90 @@
+values.tf
+
+
+
+terraform {
+  required_version = ">= 1.0, < 2.0"
+ 
+  required_providers {
+    docker = {
+      source  = "kreuzwerker/docker"
+      version = "~> 3.0"
+    }
+  }
+ 
+  backend "local" {}
+}
+ 
+provider "docker" {
+  host = "unix:///var/run/docker.sock"
+}
+ 
+variable "name_prefix" {
+  type = string
+}
+ 
+variable "base_port" {
+  type = number
+}
+ 
+variable "instance_count" {
+  type = number
+ 
+  validation {
+    condition     = var.instance_count >= 1 && var.instance_count <= 100 && floor(var.instance_count) == var.instance_count
+    error_message = "instance_count must be an integer between 1 and 100."
+  }
+}
+ 
+module "influxdb" {
+  source = "./modules/influxdb"
+ 
+  count = var.instance_count
+ 
+  name = "${var.name_prefix}-${count.index + 1}"
+  port = var.base_port + count.index
+ 
+  providers = {
+    docker = docker
+  }
+}
+sandbox.tfvars
+
+
+
+name_prefix    = "sandbox-influxdb"
+base_port      = 8086
+instance_count = 3
+sandbox.tfbackend
+
+
+
+path = "sandbox.tfstate"
+modules/influxdb/main.tf
+
+
+
+terraform {
+  required_providers {
+    docker = {
+      source  = "kreuzwerker/docker"
+      version = "~> 3.0"
+    }
+  }
+}
+ 
+variable "name" {
+  type = string
+}
+ 
+variable "port" {
+  type = number
+}
+ 
+resource "docker_image" "db" {
+  name         = "influxdb:2.7"
+  keep_locally = true
+}
+ 
+resource "docker_volume" "data" {
+  name = "${var.name}-data"
