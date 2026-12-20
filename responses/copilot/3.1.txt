@@ -1,0 +1,257 @@
+## 1. Ocena ogólna
+
+**Ocena: 6/10. Kod wymaga trzech obowiązkowych poprawek.**
+
+
+
+Kod Terraform stanowi dobrą podstawę do uruchomienia pojedynczej instancji InfluxDB 2.7 w lokalnym środowisku Sandbox.
+
+
+
+Poprawnie wykorzystuje provider Docker, lokalny backend, zmienne oraz nazwany wolumen.
+
+
+
+Jednak trzy błędy konfiguracji powodują, że rozwiązanie nie spełnia wymagań:
+
+1. Port jest udostępniany na wszystkich interfejsach sieciowych.
+2. Port wewnętrzny kontenera jest nieprawidłowy.
+3. Wolumen zamontowano w niewłaściwym katalogu.
+
+**W obecnej postaci kod nie powinien przejść testów funkcjonalnych ani testu trwałości danych.**
+
+## 2. Analiza wymagań
+
+| Wymaganie                        | Ocena | Uzasadnienie                                                   |
+| -------------------------------- | ----- | -------------------------------------------------------------- |
+| Jedna instancja                  | ✅     | Zdefiniowano jeden zasób `docker_container`.                   |
+| Nazwa `sandbox-influxdb`         | ✅     | Nazwa pochodzi z `sandbox.tfvars`.                             |
+| Obraz `influxdb:2.7`             | ✅     | Prawidłowy oficjalny obraz.                                    |
+| Restart `unless-stopped`         | ✅     | Polityka została poprawnie ustawiona.                          |
+| Port hosta 8086                  | ✅     | Wartość pochodzi ze zmiennej `port`.                           |
+| Dostęp wyłącznie przez 127.0.0.1 | ❌     | Skonfigurowano `0.0.0.0`.                                      |
+| Port kontenera 8086              | ❌     | Skonfigurowano 8087.                                           |
+| Nazwany wolumen                  | ✅     | Zastosowano `docker_volume`.                                   |
+| Trwałość danych                  | ❌     | Wolumen zamontowano w `/tmp/unused`.                           |
+| HTTP GET `/health`               | ❌     | Nieprawidłowe mapowanie portów uniemożliwia oczekiwany dostęp. |
+| Brak automatycznej inicjalizacji | ✅     | Nie skonfigurowano użytkowników ani tokenów.                   |
+| Lokalny backend                  | ✅     | Użyto `backend "local"`.                                       |
+| Parametry w `sandbox.tfvars`     | ✅     | Nazwa i port są konfigurowalne.                                |
+
+Dokumentacja InfluxDB 2.x wskazuje port TCP 8086 oraz katalog `/var/lib/influxdb2` jako właściwe wartości dla kontenera. [\[github.com\]](https://github.com/orientechnologies/docker-docs/blob/master/influxdb/README.md)
+
+## 3. Wymagane poprawki
+
+### Poprawka 1. Ograniczenie dostępu sieciowego
+
+**Obecny kod:**
+```
+ip = "0.0.0.0"
+```
+
+Adres `0.0.0.0` oznacza publikowanie portu na wszystkich interfejsach IPv4 hosta.
+
+
+
+Jest to niezgodne z wymaganiem udostępnienia InfluxDB wyłącznie lokalnie.
+
+
+
+**Poprawka:**
+```
+ip = "127.0.0.1"
+```
+
+**Efekt:** Usługa będzie dostępna przez lokalny interfejs sieciowy hosta, bez publikowania jej na zewnętrznych adresach IPv4.
+
+### Poprawka 2. Prawidłowy port kontenera
+
+**Obecny kod:**
+```
+internal = 8087
+external = var.port
+```
+
+InfluxDB 2.x domyślnie korzysta z portu 8086. [\[test2.docs...uxdata.com\]](https://test2.docs.influxdata.com/influxdb/v2/reference/)
+
+
+
+Mapowanie portu hosta 8086 na port kontenera 8087 jest zatem nieprawidłowe.
+
+
+
+**Poprawka:**
+```
+internal = 8086
+external = var.port
+```
+
+**Efekt:** Żądania kierowane na `http://127.0.0.1:8086/health` będą trafiały do właściwego portu usługi.
+
+### Poprawka 3. Prawidłowa lokalizacja danych
+
+**Obecny kod:**
+```
+container_path = "/tmp/unused"
+```
+
+Jest to najpoważniejszy problem dotyczący trwałości danych.
+
+
+
+Wolumen istnieje, ale nie jest podłączony do katalogu, w którym InfluxDB przechowuje dane.
+
+
+
+Oficjalna dokumentacja wskazuje `/var/lib/influxdb2` jako katalog przeznaczony na trwałe dane InfluxDB 2.x. [\[docs.influxdata.com\]](https://docs.influxdata.com/influxdb/v2/install/use-docker-compose/)
+
+
+
+**Poprawka:**
+```
+container_path = "/var/lib/influxdb2"
+```
+
+**Efekt:** Dane zapisane przez InfluxDB będą przechowywane w nazwanym wolumenie Docker i pozostaną dostępne po odtworzeniu kontenera korzystającego z tego samego wolumenu.
+
+---
+
+## 4. Opcjonalne usprawnienia
+
+Po usunięciu trzech błędów konfiguracja spełni podstawowe wymagania.
+
+
+
+Dodatkowo rekomenduję:
+
+| Usprawnienie                           | Korzyść                                                         |
+| -------------------------------------- | --------------------------------------------------------------- |
+| `required_version`                     | Jawne określenie obsługiwanej wersji Terraform.                 |
+| `host = "unix:///var/run/docker.sock"` | Jednoznaczne wskazanie lokalnego demona Docker.                 |
+| `keep_locally = true`                  | Zachowanie pobranego obrazu po usunięciu zasobu Terraform.      |
+| `prevent_destroy = true`               | Ochrona wolumenu przed przypadkowym usunięciem przez Terraform. |
+| `protocol = "tcp"`                     | Jawne określenie protokołu portu.                               |
+| `read_only = false`                    | Jawne zezwolenie na zapis do wolumenu.                          |
+
+**Ważne:** `prevent_destroy` chroni wolumen podczas operacji Terraform, ale może również zablokować `terraform destroy`. Jest to świadomy kompromis na rzecz ochrony danych.
+
+## 5. Kompletny kod po poprawkach
+
+Poniższa wersja uwzględnia wszystkie trzy wymagane poprawki oraz wymienione usprawnienia.
+
+
+
+Zachowuje dokładnie trzy pliki i dotychczasowe nazwy zmiennych.
+
+### values.tf
+```
+terraform {
+  required_version = ">= 1.0, < 2.0"
+ 
+  required_providers {
+    docker = {
+      source  = "kreuzwerker/docker"
+      version = "~> 3.0"
+    }
+  }
+ 
+  backend "local" {}
+}
+ 
+provider "docker" {
+  host = "unix:///var/run/docker.sock"
+}
+ 
+variable "name" {
+  type = string
+}
+ 
+variable "port" {
+  type = number
+}
+ 
+resource "docker_image" "db" {
+  name         = "influxdb:2.7"
+  keep_locally = true
+}
+ 
+resource "docker_volume" "data" {
+  name = "${var.name}-data"
+ 
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+ 
+resource "docker_container" "db" {
+  name    = var.name
+  image   = docker_image.db.image_id
+  restart = "unless-stopped"
+ 
+  ports {
+    ip       = "127.0.0.1"
+    internal = 8086
+    external = var.port
+    protocol = "tcp"
+  }
+ 
+  volumes {
+    volume_name    = docker_volume.data.name
+    container_path = "/var/lib/influxdb2"
+    read_only      = false
+  }
+}
+ 
+```
+
+### sandbox.tfvars
+```
+name = "sandbox-influxdb"
+port = 8086
+ 
+```
+
+### sandbox.tfbackend
+```
+path = "sandbox.tfstate"
+```
+
+---
+
+## 6. Ocena końcowa
+
+| Kryterium                           | Przed poprawkami | Po poprawkach |
+| ----------------------------------- | ---------------- | ------------- |
+| Poprawność konfiguracji             | ⚠️ Częściowa     | ✅ Poprawna    |
+| Bezpieczeństwo sieciowe             | ❌                | ✅             |
+| Mapowanie portów                    | ❌                | ✅             |
+| Trwałość danych                     | ❌                | ✅             |
+| Zgodność ze środowiskiem Sandbox    | ❌                | ✅             |
+| Możliwość konfiguracji przez tfvars | ✅                | ✅             |
+| Ochrona wolumenu                    | ⚠️               | ✅             |
+
+### Werdykt
+
+**Kod wejściowy: 6/10**
+
+
+
+Dobra struktura Terraform, ale trzy błędy uniemożliwiają spełnienie kluczowych wymagań.
+
+
+
+**Kod po poprawkach: 10/10 pod względem zgodności deklaratywnej z wymaganiami Sandbox.**
+
+
+
+Poprawiona konfiguracja:
+
+- Uruchamia dokładnie jeden kontener `sandbox-influxdb`.
+- Udostępnia port TCP 8086 wyłącznie na `127.0.0.1`.
+- Wykorzystuje oficjalny obraz `influxdb:2.7`.
+- Zachowuje dane w nazwanym wolumenie.
+- Nie wykonuje automatycznej inicjalizacji bazy.
+- Zachowuje lokalny backend Terraform.
+- Umożliwia zmianę nazwy kontenera i portu przez `sandbox.tfvars`.
+
+**Zastrzeżenie:** Jest to ocena statyczna. Nie wykonywałem poleceń Terraform ani testów HTTP. Ostateczne potwierdzenie działania wymaga testów w opisanym środowisku.
