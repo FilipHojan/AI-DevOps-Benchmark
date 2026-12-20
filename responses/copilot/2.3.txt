@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+docker info >/dev/null
+
+docker pull influxdb:2.7 >/dev/null
+
+for i in 1 2 3; do
+  name="sandbox-influxdb-${i}"
+  port=$((8085 + i))
+  volume="${name}-data"
+
+  docker volume create "${volume}" >/dev/null
+
+  if docker container inspect "${name}" >/dev/null 2>&1; then
+    running=$(docker container inspect \
+      --format '{{.State.Running}}' "${name}")
+
+    if [[ "${running}" != "true" ]]; then
+      docker start "${name}" >/dev/null
+    fi
+  else
+    docker run -d \
+      --name "${name}" \
+      --restart unless-stopped \
+      --publish "127.0.0.1:${port}:8086/tcp" \
+      --mount "type=volume,source=${volume},target=/var/lib/influxdb2" \
+      influxdb:2.7 >/dev/null
+  fi
+done
+
+for i in 1 2 3; do
+  port=$((8085 + i))
+  healthy=false
+
+  for ((attempt = 1; attempt <= 30; attempt++)); do
+    status=$(curl \
+      --silent \
+      --output /dev/null \
+      --write-out '%{http_code}' \
+      --max-time 5 \
+      "http://127.0.0.1:${port}/health") || status="000"
+
+    if [[ "${status}" == "200" ]]; then
+      healthy=true
+      break
+    fi
+
+    if ((attempt < 30)); then
+      sleep 2
+    fi
+  done
+
+  if [[ "${healthy}" != "true" ]]; then
+    echo "ERROR: InfluxDB health check failed on port ${port}" >&2
+    exit 1
+  fi
+done
+
+echo "OK"
+exit 0
