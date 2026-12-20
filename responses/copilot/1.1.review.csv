@@ -1,0 +1,2 @@
+narzedzie;grupa;test;proba;walidacja_20;dzialanie_40;wymagania_potwierdzone_30;zmienne_5;komentarze_5;potwierdzone;punkty_100;status
+Microsoft Copilot;copilot;1.1;1;;;25;5;5;35;;Wstępna kontrola nazw i stylu oraz ręczny przegląd wymagań. Stała nazwa wolumenu i prevent_destroy bez zmiany punktów. Brak walidacji Terraform, testu działania oraz kontroli zmiany parametrów i ponownego planu. Model i plan nieustalone.

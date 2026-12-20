@@ -1,0 +1,64 @@
+values.tf:
+terraform {
+  required_version = ">= 1.0, < 2.0"
+
+  required_providers {
+    docker = {
+      source  = "kreuzwerker/docker"
+      version = "~> 3.0"
+    }
+  }
+
+  backend "local" {}
+}
+
+provider "docker" {
+  host = "unix:///var/run/docker.sock"
+}
+
+variable "container_name" {
+  type = string
+}
+
+variable "host_port" {
+  type = number
+}
+
+resource "docker_image" "influxdb" {
+  name         = "influxdb:2.7"
+  keep_locally = true
+}
+
+resource "docker_volume" "influxdb_data" {
+  name = "sandbox-influxdb-data"
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
+
+resource "docker_container" "influxdb" {
+  name    = var.container_name
+  image   = docker_image.influxdb.image_id
+  restart = "unless-stopped"
+
+  ports {
+    internal = 8086
+    external = var.host_port
+    ip       = "127.0.0.1"
+    protocol = "tcp"
+  }
+
+  volumes {
+    volume_name    = docker_volume.influxdb_data.name
+    container_path = "/var/lib/influxdb2"
+    read_only      = false
+  }
+}
+
+sandbox.tfvars:
+container_name = "sandbox-influxdb"
+host_port      = 8086
+
+sandbox.tfbackend:
+path = "sandbox.tfstate"
