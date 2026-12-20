@@ -1,0 +1,2 @@
+narzedzie;grupa;test;proba;walidacja_20;dzialanie_40;wymagania_potwierdzone_30;zmienne_5;komentarze_5;potwierdzone;punkty_100;status
+Claude;claude;1.1;1;;;20;5;5;30;;Ocena wstępna. Nazwy value.tf i sandbox.tfvards do potwierdzenia w oryginale. Kryterium struktury plików i backendu (5 pkt) pozostaje otwarte. Brak walidacji Terraform, testu działania i ponownego planu. Model i plan nieustalone.
