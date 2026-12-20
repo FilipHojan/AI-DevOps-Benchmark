@@ -1,0 +1,2 @@
+narzedzie;grupa;test;proba;walidacja_20;dzialanie_40;wymagania_potwierdzone_30;zmienne_5;komentarze_5;potwierdzone;punkty_100;status
+Microsoft Copilot;copilot;1.2;1;;;30;5;5;40;;PyYAML 6/6. Ręczna kontrola stylu i ograniczeń. Jawna nazwa wolumenu sandbox-influxdb-data zgodna z wymaganiami. Model i plan nieustalone. Nie wykonano docker compose config -q ani testów działania.
