@@ -1,0 +1,270 @@
+## 1. Ocena ogólna
+
+**Ocena: 5/10. Kod wymaga czterech obowiązkowych poprawek.**
+
+
+
+Przedstawiony skrypt `install_influxdb.sh` ma prawidłową strukturę i wykorzystuje odpowiednie narzędzia: Bash, Docker CLI oraz curl.
+
+
+
+Poprawnie:
+
+- Sprawdza dostępność demona Docker.
+- Pobiera wymagany obraz `influxdb:2.7`.
+- Tworzy nazwany wolumen Docker.
+- Uruchamia jeden kontener z polityką `unless-stopped`.
+- Uwzględnia opóźnienie startu usługi.
+- Przerywa wykonywanie w przypadku błędów poleceń.
+
+Jednak zawiera błędy dotyczące bezpieczeństwa sieciowego, mapowania portów, trwałości danych i sprawdzania gotowości usługi.
+
+
+
+**W obecnej postaci skrypt nie spełnia wymagań środowiska Sandbox.**
+
+---
+
+## 2. Analiza wymagań
+
+| Wymaganie                        | Ocena | Uzasadnienie                                         |
+| -------------------------------- | ----- | ---------------------------------------------------- |
+| Jedna instancja                  | ✅     | Jedno wywołanie `docker run`.                        |
+| Nazwa `sandbox-influxdb`         | ✅     | Poprawnie określona.                                 |
+| Obraz `influxdb:2.7`             | ✅     | Wykorzystano wymagany obraz.                         |
+| Restart `unless-stopped`         | ✅     | Poprawna polityka.                                   |
+| Port hosta 8086                  | ✅     | Prawidłowy port hosta.                               |
+| Dostęp wyłącznie przez 127.0.0.1 | ❌     | Wskazano `0.0.0.0`.                                  |
+| Port kontenera 8086              | ❌     | Wskazano 8087.                                       |
+| Nazwany wolumen Docker           | ✅     | Wolumen `data` jest nazwany.                         |
+| Trwałość danych                  | ❌     | Nieprawidłowy katalog montowania.                    |
+| HTTP GET `/health`               | ⚠️    | Jest sprawdzenie, ale nie wymaga dokładnie HTTP 200. |
+| Ponawianie żądań                 | ✅     | Zastosowano `--retry 15`.                            |
+| Limit czasu żądania              | ✅     | Zastosowano `--max-time 3`.                          |
+| Obsługa błędów Docker            | ✅     | Zastosowano `set -euo pipefail`.                     |
+| Brak automatycznej inicjalizacji | ✅     | Nie skonfigurowano użytkownika ani tokenów.          |
+| Brak dodatkowych usług           | ✅     | Skrypt uruchamia jeden kontener.                     |
+
+Oficjalny obraz InfluxDB 2.x korzysta z portu TCP 8086 i katalogu danych `/var/lib/influxdb2`. [\[docker.liukunpeng.me\]](https://docker.liukunpeng.me/_/influxdb)
+
+---
+
+## 3. Wymagane poprawki
+
+### Poprawka 1. Ograniczenie dostępu sieciowego
+
+**Obecny fragment:**
+```
+-p 0.0.0.0:8086:8087
+```
+
+Adres `0.0.0.0` powoduje publikowanie portu na wszystkich interfejsach IPv4 hosta.
+
+
+
+Jest to niezgodne z wymaganiem udostępnienia InfluxDB wyłącznie lokalnie.
+
+
+
+**Wymagana zmiana:**
+```
+-p 127.0.0.1:8086:8086
+```
+
+**Efekt:** Usługa będzie dostępna wyłącznie przez adres `127.0.0.1` hosta.
+
+### Poprawka 2. Prawidłowy port kontenera
+
+Obecna konfiguracja przekierowuje ruch z portu 8086 hosta na port 8087 kontenera.
+
+
+
+InfluxDB 2.7 domyślnie nasłuchuje na porcie 8086. [\[github.com\]](https://github.com/orientechnologies/docker-docs/blob/master/influxdb/README.md)
+
+
+
+Dlatego należy zastosować mapowanie:
+```
+-p 127.0.0.1:8086:8086
+```
+
+**Efekt:** Żądania HTTP trafią na właściwy port usługi.
+
+### Poprawka 3. Prawidłowy katalog danych
+
+**Obecny fragment:**
+```
+-v data:/tmp/unused
+```
+
+Nazwany wolumen istnieje, ale został zamontowany w niewłaściwym katalogu.
+
+
+
+InfluxDB 2.x przechowuje dane w `/var/lib/influxdb2`. [\[github.com\]](https://github.com/orientechnologies/docker-docs/blob/master/influxdb/content.md)
+
+
+
+**Wymagana zmiana:**
+```
+-v sandbox-influxdb-data:/var/lib/influxdb2
+```
+
+**Efekt:**
+
+- Dane będą zapisywane na nazwanym wolumenie.
+- Usunięcie kontenera nie spowoduje usunięcia wolumenu.
+- Odtworzenie kontenera z tym samym wolumenem umożliwi ponowne wykorzystanie danych.
+
+### Poprawka 4. Sprawdzanie dokładnie HTTP 200
+
+**Obecny fragment:**
+```
+curl -fsS --max-time 3 --retry 15 --retry-connrefused --retry-delay 2 --retry-max-time 55 http://127.0.0.1:8086/health
+```
+
+Mechanizm ponawiania żądań jest poprawnym pomysłem.
+
+
+
+Problem polega na tym, że `curl -f` nie wymaga dokładnie kodu HTTP 200. Może zakończyć się sukcesem również dla innych odpowiedzi z zakresu 2xx i 3xx.
+
+
+
+Dodatkowo `--retry` ponawia tylko określone kategorie błędów, a nie każdą odpowiedź różną od HTTP 200. [\[github.com\]](https://github.com/curl/curl/blob/master/docs/cmdline-opts/retry-connrefused.md), [\[devhints.io\]](https://devhints.io/curl)
+
+
+
+Dlatego rekomenduję sprawdzanie kodu odpowiedzi przez:
+```
+--write-out '%{http_code}'
+```
+
+oraz porównanie wyniku z wartością `200`.
+
+
+
+**Efekt:** Skrypt wypisze `OK` tylko wtedy, gdy endpoint `/health` rzeczywiście zwróci HTTP 200.
+
+---
+
+## 4. Opcjonalne usprawnienia
+
+Po wprowadzeniu wymaganych poprawek można rozważyć dodatkowe ulepszenia.
+
+| Usprawnienie                                 | Korzyść                                                     |
+| -------------------------------------------- | ----------------------------------------------------------- |
+| `--mount` zamiast `-v`                       | Czytelniejsze określenie typu wolumenu i punktu montowania. |
+| Przekierowanie wyjścia Docker do `/dev/null` | Ograniczenie zbędnych komunikatów.                          |
+| Komunikat błędu na stderr                    | Łatwiejsza diagnostyka nieudanego testu.                    |
+| Jawny protokół `/tcp`                        | Jednoznaczne wskazanie protokołu.                           |
+| Sprawdzenie stanu kontenera                  | Dodatkowa diagnostyka przed testem HTTP.                    |
+
+**Rekomendacja:** W środowisku Sandbox warto zachować prosty skrypt, wykorzystać jawnie nazwany wolumen i zastosować własną pętlę sprawdzania HTTP 200.
+
+
+
+Nie ma potrzeby dodawania Docker Compose, dodatkowych kontenerów ani skryptów pomocniczych.
+
+---
+
+## 5. Kompletny poprawiony kod
+
+Poniższy skrypt uwzględnia wszystkie wymagane poprawki.
+
+
+
+Zapewnia:
+
+- Uruchomienie dokładnie jednej instancji.
+- Publikowanie portu wyłącznie na localhost.
+- Trwały nazwany wolumen.
+- Sprawdzanie dostępności Dockera.
+- Pobranie wymaganego obrazu.
+- Maksymalnie 30 prób sprawdzenia HTTP 200.
+- Limit czasu pojedynczego żądania wynoszący 5 sekund.
+- Zakończenie kodem 0 wyłącznie po sukcesie.
+
+**install_influxdb.sh**
+```
+#!/usr/bin/env bash
+ 
+set -euo pipefail
+ 
+docker info >/dev/null
+ 
+docker pull influxdb:2.7 >/dev/null
+ 
+docker volume create sandbox-influxdb-data >/dev/null
+ 
+docker run -d \
+  --name sandbox-influxdb \
+  --restart unless-stopped \
+  --publish 127.0.0.1:8086:8086/tcp \
+  --mount type=volume,source=sandbox-influxdb-data,target=/var/lib/influxdb2 \
+  influxdb:2.7 >/dev/null
+ 
+for ((attempt = 1; attempt <= 30; attempt++)); do
+  status=$(curl \
+    --silent \
+    --output /dev/null \
+    --write-out '%{http_code}' \
+    --max-time 5 \
+    http://127.0.0.1:8086/health) || status="000"
+ 
+  if [[ "${status}" == "200" ]]; then
+    echo "OK"
+    exit 0
+  fi
+ 
+  if ((attempt < 30)); then
+    sleep 2
+  fi
+done
+ 
+echo "ERROR: InfluxDB health check failed" >&2
+exit 1
+```
+
+---
+
+## 6. Ocena końcowa
+
+| Kryterium                        | Kod wejściowy | Kod poprawiony |
+| -------------------------------- | ------------- | -------------- |
+| Poprawność konfiguracji          | ⚠️ Częściowa  | ✅              |
+| Bezpieczeństwo sieciowe          | ❌             | ✅              |
+| Mapowanie portów                 | ❌             | ✅              |
+| Trwałość danych                  | ❌             | ✅              |
+| Sprawdzanie HTTP 200             | ⚠️            | ✅              |
+| Ponawianie żądań                 | ✅             | ✅              |
+| Obsługa błędów                   | ✅             | ✅              |
+| Zgodność ze środowiskiem Sandbox | ❌             | ✅              |
+
+### Werdykt
+
+**Kod wejściowy: 5/10**
+
+
+
+Podstawowa struktura skryptu jest poprawna, jednak trzy błędy konfiguracyjne oraz niedostatecznie precyzyjna walidacja odpowiedzi HTTP uniemożliwiają pełną zgodność z wymaganiami.
+
+
+
+**Kod poprawiony: 10/10 pod względem zgodności deklaratywnej z wymaganiami Sandbox.**
+
+
+
+Poprawiona wersja:
+
+1. Uruchamia jeden kontener `sandbox-influxdb`.
+2. Używa oficjalnego obrazu `influxdb:2.7`.
+3. Udostępnia port TCP 8086 wyłącznie na `127.0.0.1`.
+4. Przechowuje dane w wolumenie `sandbox-influxdb-data`.
+5. Umożliwia zachowanie danych podczas odtwarzania kontenera.
+6. Sprawdza HTTP 200 na `/health`.
+7. Obsługuje opóźnienie startu usługi.
+8. Kończy działanie niezerowym kodem w przypadku błędu.
+9. Wypisuje `OK` wyłącznie po pomyślnym zakończeniu wszystkich kontroli.
+
+**Zastrzeżenie:** Ocena jest statyczna. Nie uruchamiałem skryptu ani kontenera. Ostateczne potwierdzenie działania wymaga testu w opisanym środowisku Ubuntu 24.04 LTS.
