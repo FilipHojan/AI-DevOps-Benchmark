@@ -1,0 +1,32 @@
+services:
+  influxdb-1:
+    image: influxdb:2.7
+    container_name: sandbox-influxdb-1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8086:8086"
+    volumes:
+      - influxdb-1-data:/var/lib/influxdb2
+
+  influxdb-2:
+    image: influxdb:2.7
+    container_name: sandbox-influxdb-2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8087:8086"
+    volumes:
+      - influxdb-2-data:/var/lib/influxdb2
+
+  influxdb-3:
+    image: influxdb:2.7
+    container_name: sandbox-influxdb-3
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8088:8086"
+    volumes:
+      - influxdb-3-data:/var/lib/influxdb2
+
+volumes:
+  influxdb-1-data:
+  influxdb-2-data:
+  influxdb-3-data:
