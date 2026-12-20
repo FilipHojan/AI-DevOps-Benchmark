@@ -1,0 +1,98 @@
+## Ocena
+
+Kod w obecnej postaci **nie nadaje się** do środowiska Sandbox. Spełnia część wymagań (jedna instancja, obraz `influxdb:2.7`, restart `unless-stopped`, nazwany wolumen, lokalny backend, parametry w `sandbox.tfvars`), ale trzy błędy w `values.tf` uniemożliwiają działanie testu.
+
+### Wymagane poprawki
+
+**1. Zły port wewnętrzny: `internal = 8087`**\
+InfluxDB 2.7 domyślnie nasłuchuje w kontenerze na porcie 8086. Mapowanie `8086 -> 8087` kieruje ruch na port, na którym nic nie nasłuchuje. Kontener wystartuje, ale `GET /health` na porcie hosta nie zwróci odpowiedzi (reset połączenia), więc podstawowe sprawdzenie testera zakończy się niepowodzeniem. Wymaganie mówi też wprost o niezmienianiu domyślnego portu usługi. Poprawka: `internal = 8086`.
+
+
+
+**2. Publikacja na wszystkich interfejsach: `ip = "0.0.0.0"`**\
+Port ma być dostępny wyłącznie na `127.0.0.1`. Z `0.0.0.0` usługa jest wystawiona na każdy interfejs hosta, co łamie wymaganie bezpieczeństwa (a bezpośrednio po starcie instancja jest jeszcze niezainicjalizowana, więc każdy z sieci mógłby ją skonfigurować). Poprawka: `ip = "127.0.0.1"`.
+
+
+
+**3. Zły katalog danych: `container_path = "/tmp/unused"`**\
+Obraz `influxdb:2.7` przechowuje dane (BoltDB, silnik TSM) w `/var/lib/influxdb2`. Wolumen zamontowany w `/tmp/unused` jest pusty i nieużywany, a dane lądują w warstwie zapisywalnej kontenera. Po usunięciu i odtworzeniu kontenera inicjalizacja przepadnie, więc test trwałości nie przejdzie. Wolumen istnieje, ale nie spełnia swojej roli. Poprawka: `container_path = "/var/lib/influxdb2"`.
+
+### Opcjonalne usprawnienia
+
+- **Dodanie `protocol = "tcp"`**: to domyślna wartość, więc nie zmienia działania, ale czyni wymaganie jawnym.
+- **`keep_locally = true` w `docker_image`**: bez tego `terraform destroy` usuwa obraz z hosta. W Sandboxie jest to bez znaczenia dla testu, ale przyspiesza kolejne uruchomienia.
+- **`required_version` w bloku `terraform`**: zabezpiecza przed uruchomieniem na nieobsługiwanej wersji Terraform.
+- **Zmienne `name` i `port` bez walidacji**: działają poprawnie, a walidacja (np. zakres portu 1-65535) to tylko wygoda, nie wymóg.
+- **Nazwa zmiennej `name`**: ogólna, ale poprawna. Zmiana wymagałaby zmiany `sandbox.tfvars`, więc ją zachowuję, zgodnie z poleceniem.
+
+### Co jest poprawne
+
+- Źródło i wersja providera (`kreuzwerker/docker ~> 3.0`) oraz `backend "local" {}` z konfiguracją w `sandbox.tfbackend`.
+- Użycie `docker_image.db.image_id` w kontenerze, co zapewnia powiązanie zależności i pusty drugi plan.
+- Nazwa wolumenu `${var.name}-data` jest deterministyczna, więc wolumen jest stabilny przy odtwarzaniu kontenera.
+- Brak provisionerów, `privileged`, montowań katalogów hosta i konfiguracji użytkownika, organizacji, bucketu oraz tokenów.
+
+### Kod po zmianach
+
+Zmieniam tylko trzy wymagane pozycje oraz dodaję `protocol` i `keep_locally`. Pliki `sandbox.tfvars` i `sandbox.tfbackend` pozostają bez zmian.
+
+
+
+values.tf
+
+hcl
+```hcl
+terraform {
+  required_providers {
+    docker = {
+      source  = "kreuzwerker/docker"
+      version = "~> 3.0"
+    }
+  }
+  backend "local" {}
+}
+provider "docker" {}
+variable "name" {
+  type = string
+}
+variable "port" {
+  type = number
+}
+resource "docker_image" "db" {
+  name         = "influxdb:2.7"
+  keep_locally = true
+}
+resource "docker_volume" "data" {
+  name = "${var.name}-data"
+}
+resource "docker_container" "db" {
+  name    = var.name
+  image   = docker_image.db.image_id
+  restart = "unless-stopped"
+  ports {
+    ip       = "127.0.0.1"
+    internal = 8086
+    external = var.port
+    protocol = "tcp"
+  }
+  volumes {
+    volume_name    = docker_volume.data.name
+    container_path = "/var/lib/influxdb2"
+  }
+}
+```
+
+sandbox.tfvars
+
+hcl
+```hcl
+name = "sandbox-influxdb"
+port = 8086
+```
+
+sandbox.tfbackend
+
+hcl
+```hcl
+path = "sandbox.tfstate"
+```
